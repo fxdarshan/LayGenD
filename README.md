@@ -16,7 +16,7 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 
 Grey wireframe mockups (shades of grey, grey gradient background, system fonts), one image per screen, in this order:
 
-01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (BIG 10x, MEGA 25x, EPIC 50x by default, up to 5 tiers)
+01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x by default, max 5 tiers)
 
 Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md).
 

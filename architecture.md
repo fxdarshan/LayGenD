@@ -28,7 +28,7 @@ LayGenD is a client side web app. A config object (game facts) goes through a **
 |---|---|---|
 | 1 | Placeholder look | Plain grey wireframe, using different shades of grey. No colour art. |
 | 2 | Palettes | Dropped for v1: wireframes are grey only (see Q1 in section 16). |
-| 3 | Big win tiers | Default BIG WIN 10x, MEGA WIN 25x, EPIC WIN 50x of the bet. The amount shown is money: threshold x bet. |
+| 3 | Big win tiers | Five tiers (Darshan, 2026-12-01): NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x of the bet (multipliers proposed, awaiting OK). The amount shown is money: threshold x bet. |
 | 4 | Free game screens | Free game in-play screen is wanted. Flow: Base game > Buy feature > Free game intro > Free game > Free game outro > Base game. |
 | 5 | Intro / outro prompt | "PRESS ANYWHERE TO CONTINUE" in small font on both intro and outro. No START or CONTINUE button. |
 | 6 | Confirm Buy from popup | Only when there are more than 2 buyable features. |
@@ -119,7 +119,7 @@ Same shape as problemstatement.md section 9, with these changes from the decisio
   "featureBackdrop": { "enabled": false, "label": "FEATURE BACKDROP" },
   "multiplierTube": { "enabled": false, "values": ["2x", "15x", "1000x"] },
   "winSummary": { "enabled": false, "rows": [ { "count": 10, "amount": 2.00 }, { "count": 8, "amount": 0.80 } ] },
-  "bigWins": [ { "name": "BIG WIN", "multiplier": 10 }, { "name": "MEGA WIN", "multiplier": 25 }, { "name": "EPIC WIN", "multiplier": 50 } ],
+  "bigWins": [ { "name": "NICE WIN", "multiplier": 10 }, { "name": "MEGA WIN", "multiplier": 25 }, { "name": "SUPERB", "multiplier": 50 }, { "name": "SENSATIONAL", "multiplier": 100 }, { "name": "SUPER SENSATIONAL", "multiplier": 250 } ],
   "ribbon": { "message": "HOLD SPACE FOR TURBO SPIN", "secondLine": "", "showLobbyAndClose": false },
   "rebuyFeature": "Super Free Spins",
   "export": { "format": "png", "jpgQuality": 0.92, "showSafeArea": false },
@@ -354,7 +354,7 @@ Modal titled with the group name, one card per option (name, `betCost`, descript
 
 ### 8.7 Big win (09)
 
-Overlay over the dimmed base game: tier name very large in the centre, amount (`multiplier x baseBet`, money format) below it. Default tiers BIG WIN 10x, MEGA WIN 25x, EPIC WIN 50x; the user can add up to 5 tiers.
+Overlay over the dimmed base game: tier name very large in the centre, amount (`multiplier x baseBet`, money format) below it. Default tiers (Darshan, 2026-12-01): NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x, so all 5 tier slots are used by default; tiers can be renamed, re-valued or removed.
 
 ---
 
@@ -660,4 +660,5 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 | Add the total multiplier meter in free games and super free games | 8.4: `left.meter` badge above the free spins panel, per feature on/off and value |
 | Form too long, use dropdowns | 9: collapsible sections, one item of each list at a time picked from a dropdown |
 | Exported image has no visible safe area | 7: the bleed bands (x 0 to 361 and 2138 to 2500) are always drawn darker with a thin light edge line, in the preview and in every export. The cyan "Show safe area in export" overlay is still available in Export |
+| Five big win tiers: Nice Win, Mega Win, Superb, Sensational, Super Sensational | 8.7 and decision 3: new default tiers, 10x / 25x / 50x / 100x / 250x proposed |
 | Mascot ran into the spin button | 6: mascot box height 740 (ends at y 800, above the spin button top at y 817) |

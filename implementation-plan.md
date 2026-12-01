@@ -258,6 +258,7 @@ Requests and changes: ARCH 19.
 | Compact form: collapsible sections and dropdown pickers (ARCH 9) | Done |
 | Safe area visible in every exported image (ARCH 19) | Done |
 | Mascot clear of the spin button (ARCH 19) | Done |
+| Five big win tiers: Nice Win, Mega Win, Superb, Sensational, Super Sensational (ARCH 8.7) | Done (multipliers awaiting OK) |
 
 Checks: `tests/render-check.js` and `tests/editor-check.js` pass, with new editor checks for the ribbon (selectable for its text, never moved) and the removed Game panel. Grey images change on purpose (new button sizes, darker bleed bands, meter), so the phase 8 pixel baseline no longer applies.
 

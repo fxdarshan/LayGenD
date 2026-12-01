@@ -171,7 +171,7 @@ async function inspect(config) {
   const expected = ['01_base', '03_confirm-buy_free-spins', '03_confirm-buy_super-free-spins',
     '04_freegame-intro_free-spins', '05_freegame_free-spins', '06_freegame-outro_free-spins',
     '04_freegame-intro_super-free-spins', '05_freegame_super-free-spins', '06_freegame-outro_super-free-spins',
-    '07_rebuy', '08_bet-popup_special-bets', '09_bigwin_big-win', '09_bigwin_mega-win', '09_bigwin_epic-win'];
+    '07_rebuy', '08_bet-popup_special-bets', '09_bigwin_nice-win', '09_bigwin_mega-win', '09_bigwin_superb', '09_bigwin_sensational', '09_bigwin_super-sensational'];
   check(JSON.stringify(two.files) === JSON.stringify(expected), `default screen list ${two.files}`);
 
   check(pageErrors.length === 0, `page errors: ${pageErrors}`);
