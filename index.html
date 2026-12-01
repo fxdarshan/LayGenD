@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LayGenD mockup generator</title>
+<style>
+  :root { --bg:#14161c; --panel:#1d2029; --line:#2e3240; --text:#e6e8ee; --muted:#9097a8; --accent:#f2c230; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:16px; padding:10px 16px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; letter-spacing:.5px; }
+  header .sub { color:var(--muted); font-size:12px; }
+  main { display:grid; grid-template-columns: 380px 1fr; height: calc(100vh - 49px); }
+  #form { overflow:auto; padding:12px 14px 40px; border-right:1px solid var(--line); background:var(--panel); }
+  #preview { overflow:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  fieldset { border:1px solid var(--line); border-radius:8px; margin:0 0 12px; padding:8px 10px 10px; }
+  legend { color:var(--accent); font-weight:600; padding:0 4px; }
+  label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:5px 0; color:var(--muted); }
+  label > span { flex:0 0 42%; }
+  input, select, textarea { background:#11131a; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:4px 6px; font:inherit; width:100%; }
+  input[type=checkbox] { width:auto; }
+  input[type=color] { padding:0; height:26px; }
+  textarea { font:12px/1.35 ui-monospace, Menlo, Consolas, monospace; min-height:220px; }
+  button { background:#2b3040; color:var(--text); border:1px solid #3c4255; border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
+  button:hover { background:#353b4f; }
+  button.primary { background:#3b5bdb; border-color:#4c6ef5; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  .item { border:1px dashed var(--line); border-radius:6px; padding:6px 8px; margin:6px 0; }
+  .item .head { display:flex; justify-content:space-between; align-items:center; color:var(--text); }
+  .hint { color:var(--muted); font-size:12px; margin:4px 0; }
+  #tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  #tabs button.active { background:#3b5bdb; border-color:#4c6ef5; }
+  #stage { width:100%; background:#000; border:1px solid var(--line); border-radius:6px; display:block; }
+  #warnings { color:#ffb347; font-size:13px; }
+  #warnings div::before { content:"⚠ "; }
+  .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .toolbar label { margin:0; color:var(--text); }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; height:auto; } #form { border-right:0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>LayGenD</h1>
+  <span class="sub">Slot mockup generator · 2500 × 999 · safe area 1777 × 999 · placeholder art only</span>
+</header>
+<main>
+  <section id="form"></section>
+  <section id="preview">
+    <div class="toolbar">
+      <label><input type="checkbox" id="ovPreview" checked> Safe area overlay (preview)</label>
+      <button id="btnReshuffle">Reshuffle</button>
+      <button id="btnDownload" class="primary">Download this screen</button>
+      <button id="btnZip" class="primary">Download all screens (ZIP)</button>
+    </div>
+    <div id="tabs"></div>
+    <canvas id="stage" width="2500" height="999"></canvas>
+    <div id="warnings"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* =========================================================================
+   LayGenD: static slot mockup generator. Everything runs client side.
+   Canvas 2500x999, safe area 1777x999 centred at x 361..2138.
+   ========================================================================= */
+
+const W = 2500, H = 999, SAFE_X = 361, SAFE_W = 1777;
+const FONT = '"Arial Black", "Arial Bold", Gadget, "Helvetica Neue", Arial, sans-serif';
+const RIBBON = { x: 0, y: 879, w: 1777, h: 120 };
+
+/* ---------- default config (problemstatement.md section 9) ---------- */
+const DEFAULT_CONFIG = {
+  gameName: "Placeholder Game",
+  theme: { palette: "custom", primary: "#6b2fbf", accent: "#f2c230" },
+  currency: { symbol: "$", decimals: 2 },
+  credit: 100000.00,
+  baseBet: 2.00,
+  grid: { type: "6x5", cols: 6, rows: 5, rowsPerReel: [3, 5, 7, 6, 4, 5, 2], rowsFromSeed: false },
+  symbols: { high: 4, low: 6, lowStyle: "abstract", specials: ["WILD", "SCATTER", "BONUS"] },
+  logo: { position: "top-center", bannerAboveGrid: false },
+  mascot: { enabled: true },
+  freeGames: [
+    { name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Standard free spins", buyable: true },
+    { name: "Super Free Spins", spins: 10, priceMultiplier: 250, description: "Minimum multiplier 6x", buyable: true }
+  ],
+  betGroups: [
+    { name: "Special Bets", options: [
+      { name: "Ante Bet 1", betMultiplier: 1.5, description: "2x chance of feature" },
+      { name: "Ante Bet 2", betMultiplier: 2.5, description: "5x chance of feature" }
+    ] }
+  ],
+  jackpots: { enabled: false, tiers: [ { name: "Mini", value: 50 }, { name: "Major", value: 450 }, { name: "Grand", value: 15000 }, { name: "Mega", value: 1500 } ] },
+  featureBackdrop: { enabled: false, label: "FEATURE BACKDROP" },
+  multiplierTube: { enabled: false, values: ["2x", "15x", "1000x"] },
+  winSummary: { enabled: false, rows: [ { count: 10, amount: 2.00 }, { count: 8, amount: 0.80 } ] },
+  bigWins: [ { name: "BIG WIN", amount: 50 }, { name: "MEGA WIN", amount: 250 }, { name: "EPIC WIN", amount: 1000 } ],
+  ribbon: { message: "HOLD SPACE FOR TURBO SPIN", secondLine: "", showLobbyAndClose: false },
+  rebuyFeature: "Super Free Spins",
+  export: { format: "png", jpgQuality: 0.92, showSafeArea: false },
+  seed: 12345
+};
+
+const clone = o => JSON.parse(JSON.stringify(o));
+function deepMerge(base, over) {
+  if (Array.isArray(base) || Array.isArray(over)) return over !== undefined ? clone(over) : clone(base);
+  if (typeof base !== "object" || base === null) return over !== undefined ? over : base;
+  const out = clone(base);
+  if (over && typeof over === "object") for (const k of Object.keys(over)) out[k] = k in base ? deepMerge(base[k], over[k]) : clone(over[k]);
+  return out;
+}
+
+let cfg = clone(DEFAULT_CONFIG);
+let currentScreen = "base";
+let warnings = new Set();
+
+/* ---------- helpers ---------- */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function money(v) {
+  const d = Math.max(0, Math.min(4, +cfg.currency.decimals || 0));
+  const s = Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  return cfg.currency.symbol + s;
+}
+function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game"; }
+function hexToRgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map(c => c + c).join(""); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function rgbToHex(r, g, b) { return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join(""); }
+function shade(hex, amt) { const [r, g, b] = hexToRgb(hex); const t = amt < 0 ? 0 : 255, p = Math.abs(amt); return rgbToHex(r + (t - r) * p, g + (t - g) * p, b + (t - b) * p); }
+function hsl(h, s, l) { return `hsl(${h},${s}%,${l}%)`; }
+
+function rr(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function plate(ctx, x, y, w, h, r, fill, stroke, lw = 4) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, shade(fill, 0.25)); g.addColorStop(0.5, fill); g.addColorStop(1, shade(fill, -0.35));
+  rr(ctx, x, y, w, h, r); ctx.fillStyle = g; ctx.fill();
+  if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke(); }
+}
+/* Draw text shrunk to fit maxW, never below minSize (warns). */
+function text(ctx, str, x, y, { size = 32, color = "#fff", align = "center", baseline = "middle", maxW = 0, minSize = 12, stroke = null, font = FONT, weight = "900" } = {}) {
+  let s = size;
+  ctx.font = `${weight} ${s}px ${font}`;
+  if (maxW) { while (s > minSize && ctx.measureText(str).width > maxW) { s -= 1; ctx.font = `${weight} ${s}px ${font}`; } if (ctx.measureText(str).width > maxW) warnings.add(`Text "${str}" is too long for its box even at minimum size.`); }
+  ctx.textAlign = align; ctx.textBaseline = baseline;
+  if (stroke) { ctx.lineJoin = "round"; ctx.lineWidth = Math.max(3, s / 7); ctx.strokeStyle = stroke; ctx.strokeText(str, x, y); }
+  ctx.fillStyle = color; ctx.fillText(str, x, y);
+  return s;
+}
+/* Wrap words into at most maxLines lines that fit maxW at a shared size. */
+function wrapLines(ctx, str, maxW, size, minSize, maxLines) {
+  const words = String(str).split(/\s+/).filter(Boolean);
+  for (let s = size; s >= minSize; s--) {
+    ctx.font = `900 ${s}px ${FONT}`;
+    const lines = []; let cur = "";
+    for (const w of words) { const t = cur ? cur + " " + w : w; if (ctx.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; } }
+    if (cur) lines.push(cur);
+    if (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= maxW)) return { lines, size: s };
+  }
+  warnings.add(`Text "${str}" does not fit its box.`);
+  return { lines: [str], size: minSize };
+}
+function textBlock(ctx, str, cx, cy, maxW, { size = 32, minSize = 14, maxLines = 3, color = "#fff", stroke = "rgba(0,0,0,.6)", lineGap = 1.05 } = {}) {
+  const { lines, size: s } = wrapLines(ctx, str, maxW, size, minSize, maxLines);
+  const lh = s * lineGap, top = cy - (lines.length - 1) * lh / 2;
+  lines.forEach((l, i) => text(ctx, l, cx, top + i * lh, { size: s, color, stroke }));
+  return lines.length * lh;
+}
+
+/* ---------- theme ---------- */
+function theme() {
+  const p = cfg.theme.primary || "#6b2fbf", a = cfg.theme.accent || "#f2c230";
+  return { primary: p, accent: a, dark: shade(p, -0.7), mid: shade(p, -0.45), light: shade(p, 0.35), text: "#ffffff" };
+}
+
+/* ---------- derived game facts ---------- */
+const buyables = () => cfg.freeGames.filter(f => f.buyable);
+const priceOf = f => (+f.priceMultiplier || 0) * (+cfg.baseBet || 0);
+function rebuyTarget() { const b = buyables(); return b.find(f => f.name === cfg.rebuyFeature) || b[0] || null; }
+
+/* ---------- layout (safe area coordinates) ---------- */
+function computeLayout() {
+  const L = {};
+  const pos = cfg.logo.position;
+  L.leftPanel = { x: 40, y: 130, w: 300, h: 720 };
+  L.rightPanel = { x: 1380, y: 60, w: 397, h: 820 };
+  L.mascot = (cfg.mascot.enabled && pos !== "right-side") ? { ...L.rightPanel } : null;
+  if (L.mascot && pos === "top-right") { L.mascot.y = 140; L.mascot.h = 740; }
+
+  // area the grid (plus tube / jackpot) may use
+  let area = { x: 360, y: 110, w: 1000, h: 760 };
+  const banner = pos === "top-center" && cfg.logo.bannerAboveGrid;
+  if (banner) { area.y = 140; area.h = 730; }
+  if (cfg.jackpots.enabled) { L.jackpot = { y: area.y, h: 70 }; area.y += 82; area.h -= 82; }
+  if (cfg.multiplierTube.enabled) { area.w -= 130; }
+
+  // grid frame and cells
+  const g = cfg.grid, pad = 14;
+  let cols, rowsPer;
+  if (g.type === "7col-variable") {
+    cols = 7;
+    if (g.rowsFromSeed) { const r = mulberry32((cfg.seed | 0) ^ 0x7c01); rowsPer = Array.from({ length: 7 }, () => 2 + Math.floor(r() * 6)); }
+    else rowsPer = (g.rowsPerReel || []).slice(0, 7).map(v => Math.max(1, Math.min(12, v | 0)));
+    while (rowsPer.length < 7) rowsPer.push(4);
+  } else {
+    let c, r;
+    if (g.type === "custom") { c = Math.max(3, Math.min(8, g.cols | 0)); r = Math.max(3, Math.min(8, g.rows | 0)); }
+    else [c, r] = g.type.split("x").map(Number);
+    cols = c; rowsPer = Array(c).fill(r);
+  }
+  const maxRows = Math.max(...rowsPer);
+  const innerW = area.w - pad * 2, innerH = area.h - pad * 2;
+  let cellW, cellH, gridH;
+  if (g.type === "7col-variable") {
+    cellW = Math.min(innerW / cols, innerH / 4.2);  // reels keep a sensible width
+    gridH = innerH;
+  } else {
+    const s = Math.min(innerW / cols, innerH / maxRows);  // square cells
+    cellW = s; cellH = s; gridH = s * maxRows;
+  }
+  const gridW = cellW * cols;
+  const frame = { w: gridW + pad * 2, h: gridH + pad * 2 };
+  frame.x = area.x + (area.w - frame.w) / 2;
+  frame.y = area.y + (area.h - frame.h) / 2;
+  L.frame = frame;
+  L.cells = [];
+  for (let c = 0; c < cols; c++) {
+    const rows = rowsPer[c], ch = gridH / rows;
+    for (let r = 0; r < rows; r++) L.cells.push({ col: c, row: r, x: frame.x + pad + c * cellW, y: frame.y + pad + r * ch, w: cellW, h: ch });
+  }
+  const minCell = Math.min(...L.cells.map(c => Math.min(c.w, c.h)));
+  if (minCell < 60) warnings.add(`Grid cells are ${Math.floor(minCell)} px, smaller than the 60 px minimum.`);
+  if (cfg.jackpots.enabled) { L.jackpot.x = frame.x; L.jackpot.w = frame.w; }
+  if (cfg.multiplierTube.enabled) L.tube = { x: frame.x + frame.w + 16, y: frame.y, w: 110, h: frame.h };
+
+  // logo
+  if (pos === "top-center") L.logo = banner ? { x: frame.x, y: 8, w: frame.w, h: 124, banner: true } : { x: 588, y: 0, w: 600, h: 130 };
+  else if (pos === "top-left") L.logo = { x: 40, y: 0, w: 300, h: 130 };
+  else if (pos === "top-right") L.logo = { x: 1380, y: 0, w: 397, h: 130 };
+  else L.logo = { x: 1395, y: 200, w: 367, h: 300 };
+  return L;
+}
+
+/* ---------- symbols ---------- */
+function symbolSet() {
+  const s = [];
+  const hi = Math.max(0, Math.min(8, cfg.symbols.high | 0)), lo = Math.max(0, Math.min(8, cfg.symbols.low | 0));
+  for (let i = 0; i < hi; i++) s.push({ label: "H" + (i + 1), kind: "high", color: hsl((i * 360 / Math.max(hi, 1) + 350) % 360, 75, 50), w: 2 });
+  const ranks = ["A", "K", "Q", "J", "10", "9", "8", "7"];
+  for (let i = 0; i < lo; i++) s.push({ label: cfg.symbols.lowStyle === "cardRanks" ? ranks[i] : "L" + (i + 1), kind: "low", color: hsl((i * 360 / Math.max(lo, 1) + 200) % 360, 28, 42), w: 3 });
+  for (const sp of cfg.symbols.specials || []) s.push({ label: sp, kind: "special", color: sp === "WILD" ? "#1f9e57" : sp === "SCATTER" ? "#d9480f" : "#c99a06", w: 0.45 });
+  if (!s.length) s.push({ label: "?", kind: "low", color: "#555", w: 1 });
+  return s;
+}
+function pickSymbols(n) {
+  const set = symbolSet(), tot = set.reduce((a, b) => a + b.w, 0), rnd = mulberry32(cfg.seed | 0);
+  return Array.from({ length: n }, () => { let x = rnd() * tot; for (const s of set) { x -= s.w; if (x <= 0) return s; } return set[set.length - 1]; });
+}
+function drawSymbol(ctx, s, x, y, w, h) {
+  const m = Math.max(3, Math.min(w, h) * 0.06), r = Math.min(w, h) * 0.18;
+  const sz = Math.min(w, h);
+  if (s.kind === "special") {
+    plate(ctx, x + m, y + m, w - 2 * m, h - 2 * m, r, s.color, "#fff3bf", Math.max(2, sz * 0.04));
+  } else {
+    plate(ctx, x + m, y + m, w - 2 * m, h - 2 * m, r, s.color, s.kind === "high" ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.25)", Math.max(2, sz * 0.025));
+  }
+  text(ctx, s.label, x + w / 2, y + h / 2 + 2, { size: Math.min(sz * (s.kind === "special" ? 0.26 : 0.34), 60), maxW: w - 4 * m, minSize: 8, stroke: "rgba(0,0,0,.55)" });
+}
+
+/* ---------- scene parts ---------- */
+function drawBackground(ctx) {
+  const t = theme();
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, shade(t.primary, -0.35)); g.addColorStop(0.6, t.dark); g.addColorStop(1, shade(t.primary, -0.82));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function drawGrid(ctx, L) {
+  const t = theme(), f = L.frame;
+  plate(ctx, f.x - 6, f.y - 6, f.w + 12, f.h + 12, 22, t.accent, shade(t.accent, -0.4), 4);
+  rr(ctx, f.x + 6, f.y + 6, f.w - 12, f.h - 12, 14); ctx.fillStyle = "rgba(8,6,16,.88)"; ctx.fill();
+  const syms = pickSymbols(L.cells.length);
+  L.cells.forEach((c, i) => {
+    ctx.fillStyle = (c.col + c.row) % 2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.07)";
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    drawSymbol(ctx, syms[i], c.x, c.y, c.w, c.h);
+  });
+  // reel separators
+  ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 2;
+  const colsX = [...new Set(L.cells.map(c => c.x))].sort((a, b) => a - b).slice(1);
+  colsX.forEach(x => { ctx.beginPath(); ctx.moveTo(x, f.y + 14); ctx.lineTo(x, f.y + f.h - 14); ctx.stroke(); });
+}
+function drawBackdrop(ctx, L) {
+  if (!cfg.featureBackdrop.enabled) return;
+  const t = theme(), f = L.frame, cx = f.x + f.w / 2, top = (L.jackpot ? L.jackpot.y : f.y);
+  const r = f.w * 0.55;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, top + r * 0.75, r, Math.PI, 0); ctx.closePath();
+  const g = ctx.createRadialGradient(cx, top + r * 0.75, r * 0.2, cx, top + r * 0.75, r);
+  g.addColorStop(0, shade(t.accent, -0.2)); g.addColorStop(1, shade(t.accent, -0.6));
+  ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = shade(t.accent, 0.3); ctx.stroke();
+  for (let i = 1; i < 12; i++) { const a = Math.PI + i * Math.PI / 12; ctx.beginPath(); ctx.moveTo(cx, top + r * 0.75); ctx.lineTo(cx + Math.cos(a) * r, top + r * 0.75 + Math.sin(a) * r); ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 3; ctx.stroke(); }
+  ctx.restore();
+  text(ctx, cfg.featureBackdrop.label || "FEATURE BACKDROP", cx, Math.max(28, top + r * 0.75 - r + 50), { size: 30, maxW: r, stroke: "rgba(0,0,0,.6)" });
+}
+function drawJackpots(ctx, L) {
+  if (!L.jackpot) return;
+  const t = theme(), j = L.jackpot, tiers = cfg.jackpots.tiers.slice(0, 4), n = Math.max(1, tiers.length), gap = 10;
+  const w = (j.w - gap * (n - 1)) / n;
+  tiers.forEach((tr, i) => {
+    const x = j.x + i * (w + gap);
+    plate(ctx, x, j.y, w, j.h, j.h / 2, hsl((i * 70 + 200) % 360, 55, 35), t.accent, 4);
+    text(ctx, String(tr.name).toUpperCase(), x + 18, j.y + j.h / 2, { size: 26, align: "left", maxW: w * 0.4, stroke: "rgba(0,0,0,.5)", color: t.accent });
+    text(ctx, money(tr.value), x + w - 18, j.y + j.h / 2, { size: 28, align: "right", maxW: w * 0.52, stroke: "rgba(0,0,0,.5)" });
+  });
+}
+function drawTube(ctx, L) {
+  if (!L.tube) return;
+  const t = theme(), u = L.tube, vals = cfg.multiplierTube.values.slice(0, 5);
+  rr(ctx, u.x, u.y, u.w, u.h, u.w / 2); ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = t.light; ctx.stroke();
+  plate(ctx, u.x - 8, u.y - 10, u.w + 16, 44, 14, t.primary, t.light, 3);
+  plate(ctx, u.x - 8, u.y + u.h - 34, u.w + 16, 44, 14, t.primary, t.light, 3);
+  const step = (u.h - 80) / Math.max(vals.length, 1);
+  vals.forEach((v, i) => {
+    const cy = u.y + 40 + step * (i + 0.5), r = Math.min(u.w * 0.42, step * 0.42);
+    ctx.beginPath(); ctx.arc(u.x + u.w / 2, cy, r, 0, Math.PI * 2);
+    const g = ctx.createRadialGradient(u.x + u.w / 2 - r / 3, cy - r / 3, r * 0.1, u.x + u.w / 2, cy, r);
+    g.addColorStop(0, "#fff"); g.addColorStop(0.35, hsl((i * 90 + 200) % 360, 70, 55)); g.addColorStop(1, hsl((i * 90 + 200) % 360, 70, 28));
+    ctx.fillStyle = g; ctx.fill();
+    text(ctx, String(v), u.x + u.w / 2, cy + 2, { size: 30, maxW: r * 1.8, stroke: "rgba(0,0,0,.6)", minSize: 10 });
+  });
+}
+function drawLogo(ctx, L) {
+  const t = theme(), l = L.logo;
+  if (l.banner) {
+    plate(ctx, l.x - 6, l.y, l.w + 12, l.h + 20, 26, t.accent, shade(t.accent, -0.4), 4);
+    rr(ctx, l.x + 14, l.y + 14, l.w - 28, l.h - 22, 14); ctx.fillStyle = shade(t.primary, -0.2); ctx.fill();
+    text(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2 + 4, { size: 64, maxW: l.w - 80, color: t.accent, stroke: shade(t.primary, -0.7), minSize: 16 });
+    return;
+  }
+  plate(ctx, l.x, l.y + 8, l.w, l.h - 16, 26, t.primary, t.accent, 5);
+  const isTall = l.h > 200;
+  textBlock(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2, l.w - 40, { size: isTall ? 72 : 56, minSize: 14, maxLines: isTall ? 3 : 2, color: t.accent, stroke: shade(t.primary, -0.7) });
+  text(ctx, "LOGO", l.x + l.w - 16, l.y + l.h - 22, { size: 14, align: "right", color: "rgba(255,255,255,.55)", weight: "700" });
+}
+function drawMascot(ctx, L) {
+  if (!L.mascot) return;
+  const t = theme(), m = L.mascot, cx = m.x + m.w / 2;
+  ctx.save();
+  ctx.fillStyle = shade(t.primary, -0.55); ctx.strokeStyle = t.light; ctx.lineWidth = 4;
+  const headR = m.w * 0.17, headY = m.y + m.h * 0.2;
+  ctx.beginPath(); ctx.arc(cx, headY, headR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  const top = headY + headR + 10, bot = m.y + m.h - 10;
+  ctx.moveTo(cx - m.w * 0.16, top);
+  ctx.quadraticCurveTo(cx - m.w * 0.42, top + 20, cx - m.w * 0.44, top + (bot - top) * 0.45);
+  ctx.lineTo(cx - m.w * 0.3, bot);
+  ctx.lineTo(cx + m.w * 0.3, bot);
+  ctx.lineTo(cx + m.w * 0.44, top + (bot - top) * 0.45);
+  ctx.quadraticCurveTo(cx + m.w * 0.42, top + 20, cx + m.w * 0.16, top);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  text(ctx, "MASCOT", cx, m.y + m.h * 0.6, { size: 44, color: "rgba(255,255,255,.8)", stroke: "rgba(0,0,0,.5)" });
+}
+
+/* Left panel stack. state: { rebuy: bool } */
+function leftItems(state) {
+  const items = [], b = buyables();
+  if (b.length === 1 || b.length === 2) b.forEach(f => items.push({ type: "buy", f, h: 130 }));
+  else if (b.length >= 3) items.push({ type: "buyN", n: b.length, h: 130 });
+  if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", f: rebuyTarget(), h: 130 });
+  cfg.betGroups.forEach(g => items.push({ type: "bet", g, h: 150 }));
+  if (cfg.winSummary.enabled && cfg.winSummary.rows.length) items.push({ type: "summary", rows: cfg.winSummary.rows.slice(0, 3), h: 30 + 56 * Math.min(3, cfg.winSummary.rows.length) });
+  return items;
+}
+function drawLeftPanel(ctx, L, state) {
+  const t = theme(), p = L.leftPanel, items = leftItems(state), gap = 16;
+  const total = items.reduce((a, i) => a + i.h, 0) + gap * Math.max(0, items.length - 1);
+  const avail = RIBBON.y - 20 - p.y;
+  let k = 1;
+  if (total > avail) { k = avail / total; warnings.add(`Left panel buttons scaled to ${Math.round(k * 100)}% to fit above the ribbon.`); }
+  const bw = 260 * Math.max(k, 0.75), x = p.x + (p.w - bw) / 2;
+  let y = p.y;
+  const syms = symbolSet().filter(s => s.kind !== "special");
+  for (const it of items) {
+    const h = it.h * k;
+    if (it.type === "buy" || it.type === "rebuy") {
+      const re = it.type === "rebuy";
+      plate(ctx, x, y, bw, h, 24, re ? shade(t.accent, -0.35) : t.primary, re ? "#fff" : t.accent, 5);
+      const head = (re ? "RE-BUY " : "BUY ") + it.f.name.toUpperCase();
+      textBlock(ctx, head, x + bw / 2, y + h * 0.38, bw - 30, { size: 30 * k, minSize: 11, maxLines: 2 });
+      text(ctx, money(priceOf(it.f)), x + bw / 2, y + h * 0.78, { size: 32 * k, maxW: bw - 30, color: re ? "#fff" : t.accent, stroke: "rgba(0,0,0,.6)" });
+    } else if (it.type === "buyN") {
+      plate(ctx, x, y, bw, h, 24, t.primary, t.accent, 5);
+      text(ctx, "BUY FEATURE", x + bw / 2, y + h * 0.38, { size: 34 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
+      text(ctx, `${it.n} OPTIONS`, x + bw / 2, y + h * 0.72, { size: 28 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+    } else if (it.type === "bet") {
+      plate(ctx, x, y, bw, h, 24, shade(t.primary, -0.3), t.light, 5);
+      text(ctx, it.g.name.toUpperCase(), x + bw / 2, y + h * 0.22, { size: 30 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
+      text(ctx, `${it.g.options.length} OPTIONS`, x + bw / 2, y + h * 0.46, { size: 24 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+      const tw = bw * 0.6, th = h * 0.22, tx = x + (bw - tw) / 2, ty = y + h * 0.62;
+      rr(ctx, tx, ty, tw, th, th / 2); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.stroke();
+      ctx.beginPath(); ctx.arc(tx + th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = "#bbb"; ctx.fill();
+      text(ctx, "OFF", tx + tw - 14, ty + th / 2 + 1, { size: 18 * k, align: "right", color: "#ddd" });
+    } else if (it.type === "summary") {
+      rr(ctx, x, y, bw, h, 18); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = t.accent; ctx.stroke();
+      it.rows.forEach((r, i) => {
+        const ry = y + 15 * k + 56 * k * i + 28 * k;
+        text(ctx, String(r.count), x + 22, ry, { size: 30 * k, align: "left" });
+        const s = syms[i % syms.length]; drawSymbol(ctx, s, x + bw * 0.36, ry - 22 * k, 44 * k, 44 * k);
+        text(ctx, money(r.amount), x + bw - 18, ry, { size: 30 * k, align: "right", maxW: bw * 0.45, color: t.accent });
+      });
+    }
+    y += h + gap * k;
+  }
+}
+
+function roundBtn(ctx, cx, cy, r, fill, label, { size, ring = "rgba(255,255,255,.8)" } = {}) {
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  const g = ctx.createRadialGradient(cx - r / 3, cy - r / 3, r * 0.1, cx, cy, r);
+  g.addColorStop(0, shade(fill, 0.35)); g.addColorStop(1, shade(fill, -0.35));
+  ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(3, r * 0.08); ctx.strokeStyle = ring; ctx.stroke();
+  if (label) text(ctx, label, cx, cy + 2, { size: size || r, color: "#fff" });
+}
+function drawSpinIcon(ctx, cx, cy, r) {
+  ctx.save(); ctx.strokeStyle = "#fff"; ctx.fillStyle = "#fff"; ctx.lineWidth = r * 0.16; ctx.lineCap = "round";
+  for (const a0 of [0.15 * Math.PI, 1.15 * Math.PI]) {
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.55, a0, a0 + 0.75 * Math.PI); ctx.stroke();
+    const a = a0 + 0.75 * Math.PI, px = cx + Math.cos(a) * r * 0.55, py = cy + Math.sin(a) * r * 0.55;
+    ctx.beginPath(); const tx = -Math.sin(a), ty = Math.cos(a), nx = Math.cos(a), ny = Math.sin(a);
+    ctx.moveTo(px + tx * r * 0.22, py + ty * r * 0.22); ctx.lineTo(px + nx * r * 0.18, py + ny * r * 0.18); ctx.lineTo(px - nx * r * 0.18, py - ny * r * 0.18); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+/* Fixed bottom ribbon. opts.message overrides the message text; opts.hideMessage leaves the centre empty. */
+function drawRibbon(ctx, opts = {}) {
+  const t = theme(), R = RIBBON;
+  const g = ctx.createLinearGradient(0, R.y, 0, R.y + R.h);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.35, "rgba(0,0,0,.55)"); g.addColorStop(1, "rgba(0,0,0,.8)");
+  ctx.fillStyle = g; ctx.fillRect(R.x, R.y, R.w, R.h);
+  // menu / info / sound
+  roundBtn(ctx, 40, R.y + 34, 20, "#30343f", "≡", { size: 22 });
+  roundBtn(ctx, 40, R.y + 84, 20, "#30343f", "♪", { size: 20 });
+  roundBtn(ctx, 96, R.y + 60, 30, "#30343f", "i", { size: 34 });
+  // credit / bet
+  text(ctx, "CREDIT", 150, R.y + 42, { size: 26, align: "left", color: t.accent });
+  text(ctx, money(cfg.credit), 270, R.y + 42, { size: 28, align: "left", maxW: 260 });
+  text(ctx, "BET", 150, R.y + 82, { size: 26, align: "left", color: t.accent });
+  text(ctx, money(cfg.baseBet), 270, R.y + 82, { size: 28, align: "left", maxW: 260 });
+  // message
+  if (!opts.hideMessage) {
+    const msg = opts.message !== undefined ? opts.message : cfg.ribbon.message;
+    const two = !opts.message && cfg.ribbon.secondLine;
+    text(ctx, String(msg).toUpperCase(), 905, R.y + (two ? 42 : 62), { size: 36, maxW: 640, color: "#fff", stroke: "rgba(0,0,0,.6)" });
+    if (two) text(ctx, String(cfg.ribbon.secondLine).toUpperCase(), 905, R.y + 88, { size: 28, maxW: 640, color: "#fff", stroke: "rgba(0,0,0,.6)" });
+  }
+  // bet -, spin, bet +, autoplay
+  roundBtn(ctx, 1420, R.y + 30, 34, "#2a2d36", "−", { size: 40 });
+  roundBtn(ctx, 1680, R.y + 30, 34, "#2a2d36", "+", { size: 40 });
+  roundBtn(ctx, 1550, R.y + 22, 84, shade(t.primary, -0.3), "", { ring: "#fff" });
+  drawSpinIcon(ctx, 1550, R.y + 22, 84);
+  plate(ctx, 1470, R.y + 82, 160, 34, 17, "#2a2d36", "rgba(255,255,255,.7)", 3);
+  text(ctx, "AUTOPLAY", 1550, R.y + 100, { size: 20, color: "#fff" });
+}
+function drawTopRight(ctx) {
+  if (!cfg.ribbon.showLobbyAndClose) return;
+  const t = theme();
+  plate(ctx, 1560, 20, 130, 50, 25, t.accent, "rgba(0,0,0,.4)", 3);
+  text(ctx, "LOBBY", 1625, 46, { size: 22, color: "#222" });
+  roundBtn(ctx, 1730, 45, 26, "#2a3b55", "✕", { size: 24 });
+}
+
+/* ---------- full base scene ---------- */
+function drawBase(ctx, state = {}) {
+  const L = computeLayout();
+  drawBackground(ctx);
+  ctx.save(); ctx.translate(SAFE_X, 0);
+  drawBackdrop(ctx, L);
+  drawJackpots(ctx, L);
+  drawGrid(ctx, L);
+  drawTube(ctx, L);
+  drawMascot(ctx, L);
+  drawLeftPanel(ctx, L, state);
+  drawLogo(ctx, L);
+  drawTopRight(ctx);
+  drawRibbon(ctx, state.ribbon || {});
+  ctx.restore();
+  return L;
+}
+function dim(ctx) { ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, 0, W, H); }
+
+/* ---------- popups (safe coordinates) ---------- */
+function modalBox(ctx, w, h) {
+  const t = theme(), x = (SAFE_W - w) / 2, y = Math.max(40, (RIBBON.y - h) / 2 + 10);
+  if (w > SAFE_W - 80 || y + h > H - 40) warnings.add("A popup is larger than the safe area margin allows.");
+  plate(ctx, x - 8, y - 8, w + 16, h + 16, 34, t.light, null);
+  plate(ctx, x, y, w, h, 28, shade(t.primary, -0.15), t.accent, 4);
+  return { x, y, w, h };
+}
+function closeX(ctx, x, y) { roundBtn(ctx, x, y, 30, "#c92a2a", "✕", { size: 28 }); }
+function betControl(ctx, cx, y, label, value) {
+  const t = theme();
+  text(ctx, label, cx, y, { size: 28, color: "#fff", stroke: "rgba(0,0,0,.5)" });
+  rr(ctx, cx - 150, y + 26, 300, 70, 16); ctx.fillStyle = shade(t.primary, -0.6); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.stroke();
+  text(ctx, value, cx, y + 63, { size: 40, color: t.accent, maxW: 270, stroke: "rgba(0,0,0,.5)" });
+  roundBtn(ctx, cx - 205, y + 61, 36, shade(t.primary, -0.5), "−", { size: 44 });
+  roundBtn(ctx, cx + 205, y + 61, 36, shade(t.primary, -0.5), "+", { size: 44 });
+}
+function card(ctx, x, y, w, h, title, value, desc, highlight) {
+  const t = theme();
+  plate(ctx, x, y, w, h, 18, shade(t.primary, -0.4), highlight ? t.accent : "rgba(255,255,255,.7)", 4);
+  textBlock(ctx, title.toUpperCase(), x + w / 2, y + h * 0.2, w - 28, { size: 28, minSize: 12, maxLines: 2 });
+  text(ctx, value, x + w / 2, y + h * 0.52, { size: 44, maxW: w - 28, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+  textBlock(ctx, String(desc || "").toUpperCase(), x + w / 2, y + h * 0.8, w - 28, { size: 20, minSize: 10, maxLines: 2, color: "#e8e8f0" });
+}
+/* grid of option cards inside a modal: 1 row up to 4, wraps to 2 rows above 4 */
+function cardsModal(ctx, title, entries, betLabel) {
+  const n = entries.length, perRow = n <= 4 ? n : Math.ceil(n / 2), rows = n <= 4 ? 1 : 2;
+  const cw = 300, ch = 200, gap = 22;
+  const w = Math.max(760, perRow * cw + (perRow - 1) * gap + 80), h = 110 + rows * ch + (rows - 1) * gap + 170;
+  const m = modalBox(ctx, w, h);
+  text(ctx, title.toUpperCase(), m.x + m.w / 2, m.y + 55, { size: 46, maxW: m.w - 200, stroke: "rgba(0,0,0,.6)" });
+  closeX(ctx, m.x + m.w - 50, m.y + 50);
+  entries.forEach((e, i) => {
+    const r = Math.floor(i / perRow), c = i % perRow, inRow = Math.min(perRow, n - r * perRow);
+    const rowW = inRow * cw + (inRow - 1) * gap, x0 = m.x + (m.w - rowW) / 2;
+    card(ctx, x0 + c * (cw + gap), m.y + 110 + r * (ch + gap), cw, ch, e.title, e.value, e.desc, e.highlight);
+  });
+  betControl(ctx, m.x + m.w / 2, m.y + m.h - 135, betLabel, money(cfg.baseBet));
+}
+function drawBuyPopup(ctx) {
+  cardsModal(ctx, "Buy Feature", buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description })), "BASE BET");
+}
+function drawConfirmFromPopup(ctx, f) {
+  const t = theme(), m = modalBox(ctx, 720, 560);
+  roundBtn(ctx, m.x + 50, m.y + 50, 30, shade(t.primary, -0.5), "←", { size: 30 });
+  closeX(ctx, m.x + m.w - 50, m.y + 50);
+  text(ctx, "CONFIRM BUY", m.x + m.w / 2, m.y + 55, { size: 46, maxW: m.w - 200, stroke: "rgba(0,0,0,.6)" });
+  card(ctx, m.x + (m.w - 420) / 2, m.y + 115, 420, 250, f.name, money(priceOf(f)), f.description, true);
+  plate(ctx, m.x + m.w / 2 - 250, m.y + m.h - 130, 220, 80, 20, "#868e96", "#fff", 3);
+  text(ctx, "CANCEL", m.x + m.w / 2 - 140, m.y + m.h - 89, { size: 32 });
+  plate(ctx, m.x + m.w / 2 + 30, m.y + m.h - 130, 220, 80, 20, "#2f9e44", "#fff", 3);
+  text(ctx, "YES", m.x + m.w / 2 + 140, m.y + m.h - 89, { size: 36 });
+}
+function drawConfirmFromSide(ctx, f) {
+  const t = theme(), w = 760, h = 540, x = (SAFE_W - w) / 2, y = 90;
+  // octagonal plate
+  const c = 60;
+  ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c); ctx.lineTo(x + w, y + h - c); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h); ctx.lineTo(x, y + h - c); ctx.lineTo(x, y + c); ctx.closePath();
+  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, shade(t.primary, 0.15)); g.addColorStop(1, shade(t.primary, -0.4));
+  ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = t.accent; ctx.stroke();
+  textBlock(ctx, ("BUY " + f.name).toUpperCase(), x + w / 2, y + 170, w - 120, { size: 92, minSize: 30, maxLines: 2, color: t.accent, stroke: shade(t.primary, -0.7) });
+  text(ctx, money(priceOf(f)), x + w / 2, y + 380, { size: 100, maxW: w - 120, stroke: "rgba(0,0,0,.6)" });
+  // X and check
+  plate(ctx, x + w / 2 - 190, y + h - 60, 160, 140, 24, "#e03131", "#fff", 4);
+  text(ctx, "✕", x + w / 2 - 110, y + h + 12, { size: 90, weight: "400", font: "Arial, sans-serif" });
+  plate(ctx, x + w / 2 + 30, y + h - 60, 160, 140, 24, "#2f9e44", "#fff", 4);
+  text(ctx, "✓", x + w / 2 + 110, y + h + 12, { size: 90, weight: "400", font: "Arial, sans-serif" });
+}
+function drawTotalBetControl(ctx) {
+  // drawn undimmed over the ribbon centre (ref09/ref10)
+  const t = theme(), cx = 905, y = RIBBON.y;
+  text(ctx, "TOTAL BET", cx, y + 18, { size: 24, color: "#fff", stroke: "rgba(0,0,0,.6)" });
+  rr(ctx, cx - 110, y + 38, 220, 56, 12); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.stroke();
+  text(ctx, money(cfg.baseBet), cx, y + 67, { size: 30, maxW: 200 });
+  roundBtn(ctx, cx - 160, y + 66, 32, shade(t.primary, -0.5), "−", { size: 40 });
+  roundBtn(ctx, cx + 160, y + 66, 32, shade(t.primary, -0.5), "+", { size: 40 });
+}
+function drawBetGroupPopup(ctx, g) {
+  cardsModal(ctx, g.name, g.options.map(o => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description })), "BASE BET");
+}
+
+/* ---------- screen list ---------- */
+function screens() {
+  const list = [], b = buyables(), nb = b.length;
+  list.push({ id: "base", file: "base", label: "01 Base game", draw: ctx => drawBase(ctx) });
+  if (nb && rebuyTarget()) list.push({ id: "rebuy", file: "rebuy", label: "02 Re-buy state", draw: ctx => drawBase(ctx, { rebuy: true }) });
+  if (nb >= 3) {
+    list.push({ id: "buy-popup", file: "buy-feature-popup", label: "03 Buy Feature popup", draw: ctx => { drawBase(ctx); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawBuyPopup(ctx); ctx.restore(); } });
+    b.forEach((f, i) => list.push({ id: "confirm-popup-" + i, file: "confirm-buy-" + slug(f.name), label: "04 Confirm Buy: " + f.name, draw: ctx => { drawBase(ctx); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawConfirmFromPopup(ctx, f); ctx.restore(); } }));
+  } else if (nb >= 1) {
+    b.forEach((f, i) => list.push({ id: "confirm-side-" + i, file: "confirm-buy-" + slug(f.name), label: "05 Confirm Buy: " + f.name, draw: ctx => { drawBase(ctx, { ribbon: { hideMessage: true } }); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawTotalBetControl(ctx); drawConfirmFromSide(ctx, f); ctx.restore(); } }));
+  }
+  cfg.betGroups.forEach((g, i) => list.push({ id: "bets-" + i, file: slug(g.name) + "-popup", label: "06 " + g.name + " popup", draw: ctx => { drawBase(ctx, { ribbon: { message: "PLACE YOUR BETS!" } }); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawBetGroupPopup(ctx, g); ctx.restore(); } }));
+  // 07 free game intro, 08 in play, 09 outro, 10 big wins: waiting on open questions.
+  return list.map((s, i) => ({ ...s, nn: String(s.label.slice(0, 2)) }));
+}
+
+function render(canvas, screen, overlay) {
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  screen.draw(ctx);
+  if (overlay) {
+    ctx.save(); ctx.setLineDash([18, 12]); ctx.lineWidth = 4; ctx.strokeStyle = "#00e5ff"; ctx.strokeRect(SAFE_X + 2, 2, SAFE_W - 4, H - 4);
+    ctx.setLineDash([]); ctx.fillStyle = "rgba(0,229,255,.08)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
+    text(ctx, "SAFE AREA 1777 × 999", SAFE_X + 14, 24, { size: 20, align: "left", color: "#00e5ff", weight: "700" });
+    ctx.restore();
+  }
+}
+
+/* ---------- export ---------- */
+function fileName(s) { const ext = cfg.export.format === "jpg" ? "jpg" : "png"; return `${slug(cfg.gameName)}_${s.nn}_${s.file}.${ext}`; }
+function canvasBlob(canvas) {
+  const jpg = cfg.export.format === "jpg";
+  return new Promise(res => canvas.toBlob(res, jpg ? "image/jpeg" : "image/png", jpg ? +cfg.export.jpgQuality || 0.92 : undefined));
+}
+function renderToBlob(s) { const c = document.createElement("canvas"); c.width = W; c.height = H; render(c, s, !!cfg.export.showSafeArea); return canvasBlob(c); }
+function saveBlob(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+
+/* Minimal ZIP writer (stored, no compression; PNG/JPG are already compressed). */
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, 0, true); ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+    ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const cSize = central.reduce((a, b) => a + b.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+}
+async function downloadAll() {
+  const files = [];
+  for (const s of screens()) files.push({ name: fileName(s), data: new Uint8Array(await (await renderToBlob(s)).arrayBuffer()) });
+  files.push({ name: slug(cfg.gameName) + "_config.json", data: new TextEncoder().encode(JSON.stringify(cfg, null, 2)) });
+  saveBlob(makeZip(files), slug(cfg.gameName) + "_mockups.zip");
+}
+
+/* ---------- UI ---------- */
+const $ = s => document.querySelector(s);
+const stage = $("#stage");
+function getPath(o, p) { return p.split(".").reduce((a, k) => a == null ? a : a[k], o); }
+function setPath(o, p, v) { const ks = p.split("."); let a = o; ks.slice(0, -1).forEach(k => a = a[k]); a[ks[ks.length - 1]] = v; }
+
+function field(label, path, type = "text", opts = {}) {
+  const wrap = document.createElement("label");
+  wrap.innerHTML = `<span>${label}</span>`;
+  let el;
+  if (type === "select") { el = document.createElement("select"); opts.options.forEach(o => { const op = document.createElement("option"); op.value = o; op.textContent = o; el.appendChild(op); }); el.value = getPath(cfg, path); }
+  else { el = document.createElement("input"); el.type = type; if (type === "checkbox") el.checked = !!getPath(cfg, path); else el.value = opts.fmt ? opts.fmt(getPath(cfg, path)) : getPath(cfg, path); if (opts.step) el.step = opts.step; }
+  el.addEventListener("input", () => {
+    let v = type === "checkbox" ? el.checked : type === "number" ? parseFloat(el.value) : el.value;
+    if (type === "number" && isNaN(v)) return;
+    if (opts.parse) { v = opts.parse(el.value); if (v === undefined) return; }
+    setPath(cfg, path, v); onChange(opts.rebuild);
+  });
+  wrap.appendChild(el); return wrap;
+}
+function fs(title, children, hint) {
+  const f = document.createElement("fieldset"); f.innerHTML = `<legend>${title}</legend>`;
+  if (hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = hint; f.appendChild(h); }
+  children.forEach(c => c && f.appendChild(c)); return f;
+}
+function btn(label, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
+const listParse = s => s.split(",").map(x => x.trim()).filter(Boolean);
+const numList = s => { const a = listParse(s).map(Number); return a.every(n => !isNaN(n)) ? a : undefined; };
+const nameValList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v)) return undefined; out.push({ name: n.trim(), value: +v }); } return out; };
+const countAmtList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v) || isNaN(+n)) return undefined; out.push({ count: +n, amount: +v }); } return out; };
+
+function buildForm() {
+  const F = $("#form"); F.innerHTML = "";
+  const io = document.createElement("div"); io.className = "row"; io.style.marginBottom = "10px";
+  const fileIn = document.createElement("input"); fileIn.type = "file"; fileIn.accept = ".json,application/json"; fileIn.style.display = "none";
+  fileIn.onchange = async () => { const f = fileIn.files[0]; if (!f) return; try { loadConfig(JSON.parse(await f.text())); } catch (e) { alert("Could not read JSON: " + e.message); } fileIn.value = ""; };
+  io.append(btn("Import JSON", () => fileIn.click()), btn("Export JSON", () => saveBlob(new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" }), slug(cfg.gameName) + "_config.json")), btn("Reset to defaults", () => loadConfig(DEFAULT_CONFIG)), fileIn);
+  F.appendChild(io);
+
+  F.appendChild(fs("Game", [
+    field("Game name", "gameName"),
+    field("Primary colour", "theme.primary", "color"),
+    field("Accent colour", "theme.accent", "color"),
+    field("Currency symbol", "currency.symbol"),
+    field("Decimals", "currency.decimals", "number"),
+    field("Credit", "credit", "number", { step: "0.01" }),
+    field("Base bet", "baseBet", "number", { step: "0.01" }),
+    field("Seed", "seed", "number")
+  ], "Colour presets are pending your answer on palettes."));
+
+  const g = cfg.grid;
+  F.appendChild(fs("Grid", [
+    field("Type", "grid.type", "select", { options: ["5x3", "5x4", "6x5", "7col-variable", "custom"], rebuild: true }),
+    g.type === "custom" ? field("Columns (3-8)", "grid.cols", "number") : null,
+    g.type === "custom" ? field("Rows (3-8)", "grid.rows", "number") : null,
+    g.type === "7col-variable" ? field("Rows per reel", "grid.rowsPerReel", "text", { fmt: v => v.join(", "), parse: numList }) : null,
+    g.type === "7col-variable" ? field("Rows from seed", "grid.rowsFromSeed", "checkbox") : null,
+    field("High symbols", "symbols.high", "number"),
+    field("Low symbols", "symbols.low", "number"),
+    field("Low style", "symbols.lowStyle", "select", { options: ["abstract", "cardRanks"] }),
+    field("Specials", "symbols.specials", "text", { fmt: v => v.join(", "), parse: listParse })
+  ]));
+
+  F.appendChild(fs("Logo and mascot", [
+    field("Logo position", "logo.position", "select", { options: ["top-center", "top-left", "top-right", "right-side"] }),
+    field("Logo banner above grid", "logo.bannerAboveGrid", "checkbox"),
+    field("Mascot", "mascot.enabled", "checkbox")
+  ], "Banner applies to top-center. Right-side logo removes the mascot."));
+
+  // free games
+  const fg = cfg.freeGames.map((f, i) => {
+    const d = document.createElement("div"); d.className = "item";
+    const head = document.createElement("div"); head.className = "head"; head.innerHTML = `<b>Free game ${i + 1}</b>`;
+    head.appendChild(btn("Remove", () => { cfg.freeGames.splice(i, 1); onChange(true); }));
+    d.append(head,
+      field("Name", `freeGames.${i}.name`),
+      field("Spins", `freeGames.${i}.spins`, "number"),
+      field("Price × bet", `freeGames.${i}.priceMultiplier`, "number"),
+      field("Description", `freeGames.${i}.description`),
+      field("Buyable", `freeGames.${i}.buyable`, "checkbox", { rebuild: true }));
+    return d;
+  });
+  const bNames = buyables().map(f => f.name);
+  F.appendChild(fs("Free games and buy feature", [...fg,
+    btn("Add free game", () => { cfg.freeGames.push({ name: "Free Spins " + (cfg.freeGames.length + 1), spins: 10, priceMultiplier: 100, description: "", buyable: true }); onChange(true); }),
+    bNames.length ? field("Re-buy feature", "rebuyFeature", "select", { options: bNames }) : null
+  ], "1 buyable: one button. 2: two stacked priced buttons. 3+: one BUY FEATURE / N OPTIONS button and popup."));
+
+  // bet groups
+  const bg = cfg.betGroups.map((g, i) => {
+    const d = document.createElement("div"); d.className = "item";
+    const head = document.createElement("div"); head.className = "head"; head.innerHTML = `<b>Bet group ${i + 1}</b>`;
+    head.appendChild(btn("Remove", () => { cfg.betGroups.splice(i, 1); onChange(true); }));
+    d.append(head, field("Name", `betGroups.${i}.name`, "select", { options: ["Special Bets", "Ante Bets", "Super Bets"], rebuild: true }));
+    g.options.forEach((o, j) => {
+      const od = document.createElement("div"); od.className = "item";
+      const oh = document.createElement("div"); oh.className = "head"; oh.innerHTML = `<span>Option ${j + 1}</span>`;
+      oh.appendChild(btn("Remove", () => { g.options.splice(j, 1); onChange(true); }));
+      od.append(oh, field("Name", `betGroups.${i}.options.${j}.name`), field("Bet ×", `betGroups.${i}.options.${j}.betMultiplier`, "number", { step: "0.1" }), field("Description", `betGroups.${i}.options.${j}.description`));
+      d.appendChild(od);
+    });
+    d.appendChild(btn("Add option", () => { g.options.push({ name: "Option " + (g.options.length + 1), betMultiplier: 1.5, description: "" }); onChange(true); }));
+    return d;
+  });
+  F.appendChild(fs("Bet groups", [...bg, btn("Add bet group", () => { cfg.betGroups.push({ name: "Ante Bets", options: [{ name: "Ante Bet", betMultiplier: 1.25, description: "" }] }); onChange(true); })]));
+
+  F.appendChild(fs("Optional elements", [
+    field("Jackpot bar", "jackpots.enabled", "checkbox"),
+    field("Jackpot tiers (name:value)", "jackpots.tiers", "text", { fmt: v => v.map(t => `${t.name}:${t.value}`).join(", "), parse: nameValList }),
+    field("Feature backdrop", "featureBackdrop.enabled", "checkbox"),
+    field("Backdrop label", "featureBackdrop.label"),
+    field("Multiplier tube", "multiplierTube.enabled", "checkbox"),
+    field("Tube values", "multiplierTube.values", "text", { fmt: v => v.join(", "), parse: listParse }),
+    field("Win summary", "winSummary.enabled", "checkbox"),
+    field("Summary rows (count:amount)", "winSummary.rows", "text", { fmt: v => v.map(r => `${r.count}:${r.amount}`).join(", "), parse: countAmtList })
+  ]));
+
+  F.appendChild(fs("Bottom ribbon", [
+    field("Message", "ribbon.message"),
+    field("Second line", "ribbon.secondLine"),
+    field("Lobby and close (top right)", "ribbon.showLobbyAndClose", "checkbox")
+  ]));
+
+  F.appendChild(fs("Export", [
+    field("Format", "export.format", "select", { options: ["png", "jpg"] }),
+    field("JPG quality", "export.jpgQuality", "number", { step: "0.01" }),
+    field("Show safe area in export", "export.showSafeArea", "checkbox")
+  ]));
+
+  const ta = document.createElement("textarea"); ta.id = "json"; ta.spellcheck = false; ta.value = JSON.stringify(cfg, null, 2);
+  const apply = btn("Apply JSON", () => { try { loadConfig(JSON.parse(ta.value)); } catch (e) { alert("Invalid JSON: " + e.message); } });
+  F.appendChild(fs("Config JSON", [ta, apply], "Edit directly and press Apply, or use the form above."));
+}
+
+function loadConfig(obj) { cfg = deepMerge(DEFAULT_CONFIG, obj); onChange(true); }
+let raf = 0;
+function onChange(rebuildForm) {
+  if (rebuildForm) buildForm();
+  else { const ta = $("#json"); if (ta && document.activeElement !== ta) ta.value = JSON.stringify(cfg, null, 2); }
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(refresh);
+}
+function refresh() {
+  const list = screens();
+  if (!list.find(s => s.id === currentScreen)) currentScreen = list[0].id;
+  const tabs = $("#tabs"); tabs.innerHTML = "";
+  list.forEach(s => { const b = btn(s.label, () => { currentScreen = s.id; refresh(); }); if (s.id === currentScreen) b.className = "active"; tabs.appendChild(b); });
+  warnings = new Set();
+  // collect warnings across all screens so problems on any screen are visible
+  const scratch = document.createElement("canvas"); scratch.width = W; scratch.height = H;
+  list.forEach(s => render(scratch, s, false));
+  render(stage, list.find(s => s.id === currentScreen), $("#ovPreview").checked);
+  $("#warnings").innerHTML = [...warnings].map(w => `<div>${w.replace(/</g, "&lt;")}</div>`).join("");
+}
+
+$("#ovPreview").onchange = refresh;
+$("#btnReshuffle").onclick = () => { cfg.seed = Math.floor(Math.random() * 1e9); onChange(true); };
+$("#btnDownload").onclick = async () => { const s = screens().find(s => s.id === currentScreen); saveBlob(await renderToBlob(s), fileName(s)); };
+$("#btnZip").onclick = downloadAll;
+
+// expose for automated checks
+window.LayGenD = { screens, render, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, computeLayout, warnings: () => [...warnings] };
+buildForm(); refresh();
+</script>
+</body>
+</html>
