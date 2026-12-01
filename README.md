@@ -11,12 +11,15 @@ Open `index.html` in Chrome, Edge, Firefox or Safari. Nothing to install, no net
 
 ## Status (work in progress)
 
-Built: canvas and safe area, layout zones, grids (5x3, 5x4, 6x5, 7 column variable, custom), logo positions, mascot, jackpot bar, feature backdrop, multiplier tube, win summary, fixed bottom ribbon, buy feature rule (1 / 2 stacked / 3+ popup), Re-buy state, Buy Feature popup, Confirm Buy (popup and side button), bet group popups, PNG/JPG/ZIP export, seeded symbols.
+Style: grey wireframe (shades of grey), grey gradient background, system fonts.
 
-Pending answers from Darshan: placeholder style and palettes, big win tiers, free game intro / in-play / outro screens.
+Built: canvas and safe area, layout zones, grids (5x3, 5x4, 6x5, 7 column variable, custom), logo positions, mascot, jackpot bar, feature backdrop, multiplier tube, win summary, fixed bottom ribbon, buy feature rule (1 / 2 stacked / 3+ popup), Re-buy state, Buy Feature popup, Confirm Buy (popup and side button), bet group popups, free game intro ("PRESS ANYWHERE TO CONTINUE"), big wins (10x / 25x / 50x bet by default, up to 5 tiers), 4-button limit on the left panel (blocks export), PNG/JPG/ZIP export, seeded symbols.
+
+Pending (see architecture.md section 16): palettes vs grey (Q1), free game in-play (Q2, Q7), outro amount (Q3), win summary vs button limit (Q4), screen numbering (Q5), Confirm Buy images (Q6).
 
 ## Files
 
+- [architecture.md](architecture.md): how the tool is built, decisions and open questions.
 - [problemstatement.md](problemstatement.md): full problem statement, layout rules, screens, inputs and acceptance criteria.
 - `index.html`: the whole tool (single file).
 - `references/`: layout reference screenshots (third-party games, layout reference only).
