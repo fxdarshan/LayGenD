@@ -73,7 +73,9 @@ async function inspect(config) {
   L.config.export.format = 'png';
 
   const layout = L.computeLayout();
+  const boxes = screens.map(s => ({ key: s.nn + '_' + s.file, ...L.sceneBoxes(s.key) }));
   return {
+    boxes,
     shots, ribbon, deterministic, roundTrip, png, jpg,
     files: screens.map(s => s.nn + '_' + s.file),
     left: L.leftItems({}).map(i => i.type), leftRebuy: L.leftItems({ rebuy: true }).map(i => ({ type: i.type, price: i.f ? L.money(L.priceOf(i.f)) : null, name: i.f ? i.f.name : null })),
@@ -108,6 +110,11 @@ async function inspect(config) {
     // AC 2: no layout box outside the safe area, no modal margin problems
     check(!r.errors.some(e => /outside the safe area/.test(e)), `${name}: box outside safe area ${r.errors}`);
     check(!r.warnings.some(w => /popup is larger/.test(w)), `${name}: popup breaks the safe area margin`);
+    // AC 2 (box level): every essential element box of every screen inside 0..1777 x 0..999
+    for (const sb of r.boxes) for (const b of [...sb.base, ...sb.overlay]) {
+      if (!b.essential) continue;
+      check(b.x >= -0.5 && b.y >= -0.5 && b.x + b.w <= 1777.5 && b.y + b.h <= 999.5, `${name} ${sb.key}: "${b.id}" outside safe area ${JSON.stringify(b)}`);
+    }
     // AC 3: ribbon identical on base screens, unchanged (dimmed) under popups and overlays
     if (r.ribbon.baseVsRebuy !== null) check(r.ribbon.baseVsRebuy, `${name}: ribbon differs between base and re-buy`);
     for (const o of r.ribbon.overlays) {
@@ -129,7 +136,12 @@ async function inspect(config) {
   check(two.files.filter(f => f.startsWith('03_confirm-buy')).length === 2, 'two-buy: one Confirm Buy per side button');
   const rb = two.leftRebuy.find(i => i.type === 'rebuy');
   check(rb && rb.name === 'Super Free Spins' && rb.price === '$500.00', `two-buy: Re-buy ${JSON.stringify(rb)}`);
+  const twoBase = two.boxes.find(b => b.key === '01_base').base;
+  const [b0, b1] = ['left.buy.0', 'left.buy.1'].map(id => twoBase.find(b => b.id === id));
+  check(b0 && b1 && b0.x === b1.x && b1.y >= b0.y + b0.h, `two-buy: buy buttons must be stacked vertically ${JSON.stringify([b0, b1])}`);
   check(JSON.stringify(four.left) === JSON.stringify(['buyN', 'bet']), `four-buy: left panel ${four.left}`);
+  const popup = four.boxes.find(b => b.key === '02_buy-feature-popup');
+  check(popup && popup.overlay.filter(b => b.id.startsWith('modal.card.')).length === 4, 'four-buy: Buy Feature popup must show 4 cards');
   check(four.files.includes('02_buy-feature-popup'), 'four-buy: Buy Feature popup screen missing');
   check(four.files.filter(f => f.startsWith('03_confirm-buy')).length === 1, 'four-buy: exactly one Confirm Buy image');
   check(results['var7-right-logo'].left[0] === 'buy', 'var7-right-logo: single buy button');

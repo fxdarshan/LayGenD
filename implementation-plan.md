@@ -17,13 +17,13 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 |---|---|---|---|
 | 0 | Requirements and design documents | Done | none |
 | 1 | Foundation: config, formatting, seeded random | Done | 0 |
-| 2 | Layout engine | Partly done | 1 |
+| 2 | Layout engine | Done (gaps closed in phase 8) | 1 |
 | 3 | Grey wireframe renderer | Done | 2 |
 | 4 | Screen catalogue (screens 01 to 09) | Done | 3 |
 | 5 | Editor UI: form, JSON, preview, warnings | Done | 4 |
 | 6 | Export: PNG, JPG, ZIP | Done | 4 |
 | 7 | Automated checks for every acceptance criterion | Done | 4 to 6 |
-| 8 | Code structure clean-up to match ARCH section 4 | Not started | 7 |
+| 8 | Code structure clean-up to match ARCH section 4 | Done | 7 |
 | 9 | Manual editing and drag and drop (ARCH 17) | Not started, waiting for go | 8 |
 | 10 | Cross-browser check, merge, GitHub Pages | Not started | 7 (9 if it ships in v1) |
 | 11 | Later (not v1) | Not planned | 10 |
@@ -62,7 +62,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 
 ---
 
-## Phase 2: Layout engine (Partly done)
+## Phase 2: Layout engine (Done)
 
 **Goal:** every box computed from config, in safe area coordinates, with no drawing.
 
@@ -77,7 +77,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | Ribbon positions | 6.5 | Done (inside drawing code) |
 | Modal sizing and centring with 40 px margin check | 6.6 | Done |
 
-**Gaps (moved to phase 8):** left panel item boxes, ribbon item boxes and modal boxes must come out of the layout engine as data, so tests and the drag and drop editor (phase 9) can use them.
+**Gaps (closed in phase 8):** left panel item boxes, ribbon item boxes and modal boxes must come out of the layout engine as data, so tests and the drag and drop editor (phase 9) can use them.
 
 **Done when:** all four logo positions work and right side removes the mascot (AC 6); every grid type lays out (AC 7); no box leaves the safe area (AC 2).
 
@@ -154,7 +154,7 @@ File names: `{game-slug}_{nn}_{screen}[_{item}].{png|jpg}`.
 | Check | AC | Status |
 |---|---|---|
 | Every screen is 2500 x 999; PNG and JPG exports decode to 2500 x 999 with the right type | 1 | Done |
-| No layout box outside the safe area; no popup breaks the 40 px margin | 2 | Done for zone boxes; left panel items and popup parts added in phase 8 |
+| No layout box outside the safe area (every element of every screen); no popup breaks the 40 px margin | 2 | Done |
 | Ribbon pixels identical between base and re-buy; identical to the dimmed base under every popup and overlay (credit and spin areas on screens that change the message) | 3 | Done |
 | Buy rule: 2 features give two buy buttons, no popup, two Confirm Buy images; 4 features give one N OPTIONS button, a popup and one Confirm Buy; Re-buy name and price | 4 | Done |
 | Prices equal `priceMultiplier x baseBet` with the configured currency and decimals | 5 | Done |
@@ -164,24 +164,24 @@ File names: `{game-slug}_{nn}_{screen}[_{item}].{png|jpg}`.
 | Export JSON, re-import, identical images | 10 | Done |
 | 4-button limit raised only where expected; no page errors | ARCH 6.4 | Done |
 
-Result 2026-12-01: 318 checks passed, 0 failed.
+Result 2026-12-01 after phase 8: 1,399 checks passed, 0 failed (box-level safe area check on every element, stacked buy buttons, 4 cards in the Buy Feature popup added).
 
 ---
 
-## Phase 8: Code structure clean-up (Not started)
+## Phase 8: Code structure clean-up (Done)
 
 **Goal:** match ARCH section 4 exactly, so drag and drop can be added safely.
 
-| Task | Detail |
+| Task | Status |
 |---|---|
-| Move all positions into the layout engine | Left panel item boxes, ribbon item boxes, modal and card boxes become layout output; draw functions only read them |
-| Stable element ids | Every box gets an id (`logo`, `mascot`, `grid`, `jackpot`, `backdrop`, `tube`, `leftPanel`, `winSummary`, `lobbyClose`, `ribbon.*`, `modal`), needed for ARCH 17 |
-| Central normalising | One `normalise(cfg)` step for all clamps instead of clamping where values are used |
-| Safe area guard covers every box | Including left panel items and modals |
-| Expose boxes to tests | `LayGenD.layout(screenId)` returns all boxes |
-| No visual change | Images before and after are compared pixel for pixel |
-
-**Done when:** phase 7 checks pass and images are unchanged.
+| All positions come from the layout engine: base zones, each left panel item, popup and overlay parts; draw functions only draw inside the box they are given | Done |
+| Every screen is a list of elements with a stable id, box, draw function, and flags (editable, resizable, parent, essential) | Done |
+| Stable element ids as in ARCH 17.2 (`logo`, `mascot`, `grid`, `jackpot`, `backdrop`, `tube`, `left.buy.{n}`, `left.buyN`, `left.rebuy`, `left.bet.{n}`, `left.fgPanel`, `winSummary`, `lobbyClose`, `ribbon`, `totalBet`, `modal.*`, `plate.*`, `overlay.*`) | Done |
+| Grid cells computed from any frame box (ready for resizing) | Done |
+| Central `normalise(cfg)` on import and on every committed form edit | Done |
+| Safe area guard covers every essential element on every screen | Done |
+| `LayGenD.sceneBoxes(screenKey)` returns all boxes for checks and the editor | Done |
+| No visual change: all 110 test images compared pixel for pixel with the pre-refactor images | Done, 0 differences |
 
 ---
 

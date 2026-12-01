@@ -130,7 +130,6 @@ function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 function hexToRgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map(c => c + c).join(""); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 function rgbToHex(r, g, b) { return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join(""); }
 function shade(hex, amt) { const [r, g, b] = hexToRgb(hex); const t = amt < 0 ? 0 : 255, p = Math.abs(amt); return rgbToHex(r + (t - r) * p, g + (t - g) * p, b + (t - b) * p); }
-function hsl(h, s, l) { return `hsl(${h},${s}%,${l}%)`; }
 
 function rr(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function plate(ctx, x, y, w, h, r, fill, stroke, lw = 4) {
@@ -181,7 +180,44 @@ const buyables = () => cfg.freeGames.filter(f => f.buyable);
 const priceOf = f => (+f.priceMultiplier || 0) * (+cfg.baseBet || 0);
 function rebuyTarget() { const b = buyables(); return b.find(f => f.name === cfg.rebuyFeature) || b[0] || null; }
 
-/* ---------- layout (safe area coordinates) ---------- */
+/* =========================================================================
+   LAYOUT ENGINE (architecture 6). Pure maths: config + screen state -> boxes.
+   All boxes are {x, y, w, h} in safe area coordinates. Nothing here draws.
+   ========================================================================= */
+
+/* Grid shape from config: columns and rows per reel. */
+function gridSpec() {
+  const g = cfg.grid;
+  if (g.type === "7col-variable") {
+    let rowsPer;
+    if (g.rowsFromSeed) { const r = mulberry32((cfg.seed | 0) ^ 0x7c01); rowsPer = Array.from({ length: 7 }, () => 2 + Math.floor(r() * 6)); }
+    else rowsPer = (g.rowsPerReel || []).slice(0, 7).map(v => Math.max(1, Math.min(12, v | 0)));
+    while (rowsPer.length < 7) rowsPer.push(4);
+    return { cols: 7, rowsPer, variable: true };
+  }
+  let c, r;
+  if (g.type === "custom") { c = Math.max(3, Math.min(8, g.cols | 0)); r = Math.max(3, Math.min(8, g.rows | 0)); }
+  else [c, r] = g.type.split("x").map(Number);
+  return { cols: c, rowsPer: Array(c).fill(r), variable: false };
+}
+const GRID_PAD = 14;
+/* Cells fitted inside a grid frame box (used for the automatic frame and for a resized frame). */
+function gridCells(frame) {
+  const { cols, rowsPer, variable } = gridSpec(), maxRows = Math.max(...rowsPer);
+  const innerW = frame.w - GRID_PAD * 2, innerH = frame.h - GRID_PAD * 2;
+  let cellW, gridH;
+  if (variable) { cellW = Math.min(innerW / cols, innerH / 4.2); gridH = innerH; }
+  else { const s = Math.min(innerW / cols, innerH / maxRows); cellW = s; gridH = s * maxRows; }
+  const ox = frame.x + GRID_PAD + (innerW - cellW * cols) / 2, oy = frame.y + GRID_PAD + (innerH - gridH) / 2;
+  const cells = [];
+  for (let c = 0; c < cols; c++) {
+    const rows = rowsPer[c], ch = gridH / rows;
+    for (let r = 0; r < rows; r++) cells.push({ col: c, row: r, x: ox + c * cellW, y: oy + r * ch, w: cellW, h: ch });
+  }
+  return cells;
+}
+
+/* Base scene zones (architecture 6.1 to 6.3). */
 function computeLayout() {
   const L = {};
   const pos = cfg.logo.position;
@@ -191,64 +227,183 @@ function computeLayout() {
   if (L.mascot && pos === "top-right") { L.mascot.y = 140; L.mascot.h = 740; }
 
   // area the grid (plus tube / jackpot) may use
-  let area = { x: 360, y: 110, w: 1000, h: 760 };
+  const area = { x: 360, y: 110, w: 1000, h: 760 };
   const banner = pos === "top-center" && cfg.logo.bannerAboveGrid;
   if (banner) { area.y = 140; area.h = 730; }
   if (cfg.jackpots.enabled) { L.jackpot = { y: area.y, h: 70 }; area.y += 82; area.h -= 82; }
   if (cfg.multiplierTube.enabled) { area.w -= 130; }
 
-  // grid frame and cells
-  const g = cfg.grid, pad = 14;
-  let cols, rowsPer;
-  if (g.type === "7col-variable") {
-    cols = 7;
-    if (g.rowsFromSeed) { const r = mulberry32((cfg.seed | 0) ^ 0x7c01); rowsPer = Array.from({ length: 7 }, () => 2 + Math.floor(r() * 6)); }
-    else rowsPer = (g.rowsPerReel || []).slice(0, 7).map(v => Math.max(1, Math.min(12, v | 0)));
-    while (rowsPer.length < 7) rowsPer.push(4);
-  } else {
-    let c, r;
-    if (g.type === "custom") { c = Math.max(3, Math.min(8, g.cols | 0)); r = Math.max(3, Math.min(8, g.rows | 0)); }
-    else [c, r] = g.type.split("x").map(Number);
-    cols = c; rowsPer = Array(c).fill(r);
-  }
-  const maxRows = Math.max(...rowsPer);
-  const innerW = area.w - pad * 2, innerH = area.h - pad * 2;
-  let cellW, cellH, gridH;
-  if (g.type === "7col-variable") {
-    cellW = Math.min(innerW / cols, innerH / 4.2);  // reels keep a sensible width
-    gridH = innerH;
-  } else {
-    const s = Math.min(innerW / cols, innerH / maxRows);  // square cells
-    cellW = s; cellH = s; gridH = s * maxRows;
-  }
-  const gridW = cellW * cols;
-  const frame = { w: gridW + pad * 2, h: gridH + pad * 2 };
+  // grid frame sized to its cells, centred in the area
+  const { cols, rowsPer, variable } = gridSpec(), maxRows = Math.max(...rowsPer);
+  const innerW = area.w - GRID_PAD * 2, innerH = area.h - GRID_PAD * 2;
+  let cellW, gridH;
+  if (variable) { cellW = Math.min(innerW / cols, innerH / 4.2); gridH = innerH; }
+  else { const s = Math.min(innerW / cols, innerH / maxRows); cellW = s; gridH = s * maxRows; }
+  const frame = { w: cellW * cols + GRID_PAD * 2, h: gridH + GRID_PAD * 2 };
   frame.x = area.x + (area.w - frame.w) / 2;
   frame.y = area.y + (area.h - frame.h) / 2;
   L.frame = frame;
-  L.cells = [];
-  for (let c = 0; c < cols; c++) {
-    const rows = rowsPer[c], ch = gridH / rows;
-    for (let r = 0; r < rows; r++) L.cells.push({ col: c, row: r, x: frame.x + pad + c * cellW, y: frame.y + pad + r * ch, w: cellW, h: ch });
-  }
+  L.cells = gridCells(frame);
   const minCell = Math.min(...L.cells.map(c => Math.min(c.w, c.h)));
   if (minCell < 60) warnings.add(`Grid cells are ${Math.floor(minCell)} px, smaller than the 60 px minimum.`);
   if (cfg.jackpots.enabled) { L.jackpot.x = frame.x; L.jackpot.w = frame.w; }
   if (cfg.multiplierTube.enabled) L.tube = { x: frame.x + frame.w + 16, y: frame.y, w: 110, h: frame.h };
+  if (cfg.featureBackdrop.enabled) {
+    const r = frame.w * 0.55, top = L.jackpot ? L.jackpot.y : frame.y;
+    L.backdrop = { x: frame.x + frame.w / 2 - r, y: top + r * 0.75 - r, w: r * 2, h: r };
+  }
 
   // logo
   if (pos === "top-center") L.logo = banner ? { x: frame.x, y: 8, w: frame.w, h: 124, banner: true } : { x: 588, y: 0, w: 600, h: 130 };
   else if (pos === "top-left") L.logo = { x: 40, y: 0, w: 300, h: 130 };
   else if (pos === "top-right") L.logo = { x: 1380, y: 0, w: 397, h: 130 };
   else L.logo = { x: 1395, y: 200, w: 367, h: 300 };
-  // guard: every essential box must be inside the safe area (architecture 11)
-  for (const [k, b] of Object.entries(L)) {
-    if (!b || typeof b.x !== "number") continue;
-    if (b.x < 0 || b.y < 0 || b.x + b.w > SAFE_W + 0.5 || b.y + b.h > H + 0.5) errors.add(`Layout box "${k}" is outside the safe area.`);
-  }
+  if (cfg.ribbon.showLobbyAndClose) L.lobbyClose = { x: 1560, y: 19, w: 196, h: 52 };
   return L;
 }
 
+/* Left panel content for a screen state (architecture 6.4). No positions. */
+function leftItems(state) {
+  const items = [], b = buyables();
+  if (state.mode === "freegame") return [{ type: "fgPanel", id: "left.fgPanel", f: state.feature, h: 300 }];  // architecture 8.4
+  if (b.length === 1 || b.length === 2) b.forEach((f, i) => items.push({ type: "buy", id: "left.buy." + i, f, h: 130 }));
+  else if (b.length >= 3) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: 130 });
+  if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", id: "left.rebuy", f: rebuyTarget(), h: 130 });
+  cfg.betGroups.forEach((g, i) => items.push({ type: "bet", id: "left.bet." + i, g, h: 150 }));
+  const buttons = items.length;  // win summary is not a button (architecture 16, Q4)
+  if (buttons > MAX_LEFT_BUTTONS) errors.add(`Left panel has ${buttons} buttons${state.rebuy ? " in the Re-buy state" : ""}; the maximum is ${MAX_LEFT_BUTTONS}. Remove a free game or bet group.`);
+  if (cfg.winSummary.enabled && cfg.winSummary.rows.length) items.push({ type: "summary", id: "winSummary", rows: cfg.winSummary.rows.slice(0, 3), h: 30 + 56 * Math.min(3, cfg.winSummary.rows.length) });
+  return items;
+}
+/* Stack the left panel items: each item gets its own box. */
+function layoutLeft(state, panel) {
+  const items = leftItems(state), gap = 16;
+  const total = items.reduce((a, i) => a + i.h, 0) + gap * Math.max(0, items.length - 1);
+  const avail = RIBBON.y - 20 - panel.y;
+  let k = 1;
+  if (total > avail) { k = avail / total; warnings.add(`Left panel buttons scaled to ${Math.round(k * 100)}% to fit above the ribbon.`); }
+  const bw = 260 * Math.max(k, 0.75), x = panel.x + (panel.w - bw) / 2;
+  let y = panel.y;
+  for (const it of items) { const h = it.h * k; it.box = { x, y, w: bw, h }; y += h + gap * k; }
+  return items;
+}
+
+/* Popup boxes (architecture 6.6). */
+function modalRect(w, h) {
+  const x = (SAFE_W - w) / 2, y = Math.max(40, (RIBBON.y - h) / 2 + 10);
+  if (w > SAFE_W - 80 || y + h > H - 40) warnings.add("A popup is larger than the safe area margin allows.");
+  return { x, y, w, h };
+}
+function overlayArea() { return { x: 40, y: 40, w: SAFE_W - 80, h: RIBBON.y - 60 }; }
+/* A text element's box: centred on (cx, cy), maxW wide. */
+function textBox(cx, cy, maxW, size) { const h = Math.round(size * 1.3); return { x: cx - maxW / 2, y: cy - h / 2, w: maxW, h }; }
+const circleBox = (cx, cy, r) => ({ x: cx - r, y: cy - r, w: r * 2, h: r * 2 });
+
+/* =========================================================================
+   SCENE: a screen is a list of elements. Each element has a stable id, a box
+   (from the layout engine) and a draw function that only reads its box.
+   ========================================================================= */
+/* el(id, box, draw, opts): opts.editable (default true), opts.resizable (default true), opts.parent, opts.essential (default true) */
+function el(id, box, draw, opts = {}) {
+  return { id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, auto: { x: box.x, y: box.y, w: box.w, h: box.h }, draw, editable: opts.editable !== false, resizable: opts.resizable !== false, parent: opts.parent || null, essential: opts.essential !== false };
+}
+
+function baseElements(state = {}) {
+  const L = computeLayout(), out = [];
+  if (L.backdrop) out.push(el("backdrop", L.backdrop, drawBackdrop, { essential: false }));
+  if (L.jackpot) out.push(el("jackpot", L.jackpot, drawJackpots));
+  out.push(el("grid", L.frame, drawGrid));
+  if (L.tube) out.push(el("tube", L.tube, drawTube));
+  if (L.mascot) out.push(el("mascot", L.mascot, drawMascot));
+  for (const it of layoutLeft(state, L.leftPanel)) out.push(el(it.id, it.box, (ctx, b) => drawLeftItem(ctx, b, it)));
+  out.push(el("logo", L.logo, (ctx, b) => drawLogo(ctx, b, !!L.logo.banner)));
+  if (L.lobbyClose) out.push(el("lobbyClose", L.lobbyClose, drawTopRight, { resizable: false }));
+  out.push(el("ribbon", RIBBON, ctx => drawRibbon(ctx, state.ribbon || {}), { editable: false }));
+  return out;
+}
+
+/* Option cards popup (Buy Feature, bet groups): 1 row up to 4 cards, 2 rows above 4. */
+function cardsModalElements(title, entries, betLabel) {
+  const n = entries.length, perRow = n <= 4 ? n : Math.ceil(n / 2), rows = n <= 4 ? 1 : 2;
+  const cw = 300, ch = 200, gap = 22;
+  const m = modalRect(Math.max(760, perRow * cw + (perRow - 1) * gap + 80), 110 + rows * ch + (rows - 1) * gap + 170);
+  const P = { parent: "modal" }, out = [];
+  out.push(el("modal", m, drawModalPlate));
+  out.push(el("modal.title", textBox(m.x + m.w / 2, m.y + 55, m.w - 200, 46), (ctx, b) => drawTextEl(ctx, b, title.toUpperCase(), { size: 46, stroke: "rgba(0,0,0,.6)" }), P));
+  out.push(el("modal.close", circleBox(m.x + m.w - 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, G.panel, "✕", 28), P));
+  entries.forEach((e, i) => {
+    const r = Math.floor(i / perRow), c = i % perRow, inRow = Math.min(perRow, n - r * perRow);
+    const rowW = inRow * cw + (inRow - 1) * gap, x0 = m.x + (m.w - rowW) / 2;
+    out.push(el("modal.card." + i, { x: x0 + c * (cw + gap), y: m.y + 110 + r * (ch + gap), w: cw, h: ch }, (ctx, b) => drawCard(ctx, b, e.title, e.value, e.desc, e.highlight), P));
+  });
+  out.push(el("modal.betControl", betControlBox(m.x + m.w / 2, m.y + m.h - 135), (ctx, b) => drawBetControl(ctx, b, betLabel, money(cfg.baseBet)), P));
+  return out;
+}
+const betControlBox = (cx, y) => ({ x: cx - 241, y: y - 20, w: 482, h: 117 });
+
+function confirmPopupElements(f) {
+  const m = modalRect(720, 560), P = { parent: "modal" };
+  return [
+    el("modal", m, drawModalPlate),
+    el("modal.back", circleBox(m.x + 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, shade(theme().primary, -0.5), "←", 30), P),
+    el("modal.close", circleBox(m.x + m.w - 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, G.panel, "✕", 28), P),
+    el("modal.title", textBox(m.x + m.w / 2, m.y + 55, m.w - 200, 46), (ctx, b) => drawTextEl(ctx, b, "CONFIRM BUY", { size: 46, stroke: "rgba(0,0,0,.6)" }), P),
+    el("modal.card", { x: m.x + (m.w - 420) / 2, y: m.y + 115, w: 420, h: 250 }, (ctx, b) => drawCard(ctx, b, f.name, money(priceOf(f)), f.description, true), P),
+    el("modal.cancel", { x: m.x + m.w / 2 - 250, y: m.y + m.h - 130, w: 220, h: 80 }, (ctx, b) => drawButtonEl(ctx, b, G.panel, "CANCEL", 32), P),
+    el("modal.yes", { x: m.x + m.w / 2 + 30, y: m.y + m.h - 130, w: 220, h: 80 }, (ctx, b) => drawButtonEl(ctx, b, G.panelAlt, "YES", 36), P)
+  ];
+}
+
+function confirmSideElements(f) {
+  const w = 760, h = 540, x = (SAFE_W - w) / 2, y = 90, P = { parent: "plate" }, t = theme();
+  return [
+    el("totalBet", { x: 905 - 192, y: RIBBON.y + 4, w: 384, h: 96 }, drawTotalBetControl),  // over the ribbon message, undimmed
+    el("plate", { x, y, w, h }, drawOctPlate),
+    el("plate.title", { x: x + 60, y: y + 50, w: w - 120, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, ("BUY " + f.name).toUpperCase(), { size: 92, minSize: 30, maxLines: 2, color: t.accent, stroke: shade(t.primary, -0.7) }), P),
+    el("plate.price", textBox(x + w / 2, y + 380, w - 120, 100), (ctx, b) => drawTextEl(ctx, b, money(priceOf(f)), { size: 100, stroke: "rgba(0,0,0,.6)" }), P),
+    el("plate.cancel", { x: x + w / 2 - 190, y: y + h - 60, w: 160, h: 140 }, (ctx, b) => drawIconButtonEl(ctx, b, G.panel, "✕"), P),
+    el("plate.confirm", { x: x + w / 2 + 30, y: y + h - 60, w: 160, h: 140 }, (ctx, b) => drawIconButtonEl(ctx, b, G.panelAlt, "✓"), P)
+  ];
+}
+
+function introOutroElements(kind, f) {
+  const a = overlayArea(), cx = a.x + a.w / 2, P = { parent: "overlay" }, out = [];
+  const body = { x: a.x + 160, y: a.y + 40, w: a.w - 320, h: a.h - 80 };
+  out.push(el("overlay", body, (ctx, b) => drawOverlayPlate(ctx, b, kind === "intro" ? "FREE GAME INTRO" : "FREE GAME OUTRO")));
+  if (kind === "intro") {
+    out.push(el("overlay.title", { x: a.x + 210, y: a.y + 110, w: a.w - 420, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, f.name.toUpperCase(), { size: 110, minSize: 40, maxLines: 2, stroke: null }), P));
+    out.push(el("overlay.line1", textBox(cx, a.y + 420, a.w - 420, 52), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${f.spins} FREE SPINS`, { size: 52 }), P));
+    if (f.introExtraLine) out.push(el("overlay.line2", textBox(cx, a.y + 500, a.w - 420, 40), (ctx, b) => drawTextEl(ctx, b, String(f.introExtraLine).toUpperCase(), { size: 40, color: G.textSub }), P));
+  } else {
+    out.push(el("overlay.title", textBox(cx, a.y + 230, a.w - 420, 110), (ctx, b) => drawTextEl(ctx, b, "CONGRATULATIONS", { size: 110, minSize: 40 }), P));
+    out.push(el("overlay.line1", textBox(cx, a.y + 400, a.w - 420, 60), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${money(+f.outroWin || 0)}`, { size: 60 }), P));
+    out.push(el("overlay.line2", textBox(cx, a.y + 475, a.w - 420, 44), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 44, color: G.textSub }), P));
+  }
+  out.push(el("overlay.press", textBox(cx, a.y + a.h - 90, 600, 24), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 24, color: G.textSub, weight: "600", stroke: null }), P));
+  return out;
+}
+
+function bigWinElements(tier) {
+  const a = overlayArea(), cx = a.x + a.w / 2;
+  return [
+    el("overlay.tierPlate", { x: a.x + 220, y: a.y + 150, w: a.w - 440, h: 260 }, (ctx, b) => drawLabelPlate(ctx, b, String(tier.name).toUpperCase(), { fill: G.panel, stroke: G.line, lw: 5, r: 40, size: 150, minSize: 40, pad: 40, dy: 2 })),
+    el("overlay.amountPlate", { x: cx - 380, y: a.y + 470, w: 760, h: 160 }, (ctx, b) => drawLabelPlate(ctx, b, money((+tier.multiplier || 0) * cfg.baseBet), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 110, minSize: 30, pad: 30, dy: 2 })),
+    el("overlay.multiplier", textBox(cx, a.y + 680, 300, 30), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 30, color: G.textSub, weight: "600", stroke: null }))
+  ];
+}
+
+/* Safe area guard over every essential element (architecture 11). */
+function checkSafeArea(elements, screenLabel) {
+  for (const e of elements) {
+    if (!e.essential) continue;
+    const b = e.box;
+    if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > SAFE_W + 0.5 || b.y + b.h > H + 0.5) errors.add(`"${e.id}" is outside the safe area${screenLabel ? " on " + screenLabel : ""}.`);
+  }
+}
+
+/* =========================================================================
+   DRAWING (architecture 7). Every function draws inside the box it is given.
+   ========================================================================= */
 /* ---------- symbols ---------- */
 function symbolSet() {
   const s = [];
@@ -275,42 +430,36 @@ function drawSymbol(ctx, s, x, y, w, h) {
   }
   text(ctx, s.label, x + w / 2, y + h / 2 + 2, { size: Math.min(sz * (s.kind === "special" ? 0.26 : 0.34), 60), maxW: w - 4 * m, minSize: 8, stroke: "rgba(0,0,0,.55)" });
 }
-
-/* ---------- scene parts ---------- */
 function drawBackground(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, G.bgTop); g.addColorStop(1, G.bgBottom);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
-function drawGrid(ctx, L) {
-  const t = theme(), f = L.frame;
+function drawGrid(ctx, f) {
   plate(ctx, f.x - 6, f.y - 6, f.w + 12, f.h + 12, 22, G.frame, G.line, 3);
   rr(ctx, f.x + 6, f.y + 6, f.w - 12, f.h - 12, 14); ctx.fillStyle = G.frameInner; ctx.fill();
-  const syms = pickSymbols(L.cells.length);
-  L.cells.forEach((c, i) => {
+  const cells = gridCells(f), syms = pickSymbols(cells.length);
+  cells.forEach((c, i) => {
     ctx.fillStyle = (c.col + c.row) % 2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.07)";
     ctx.fillRect(c.x, c.y, c.w, c.h);
     drawSymbol(ctx, syms[i], c.x, c.y, c.w, c.h);
   });
   // reel separators
   ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 2;
-  const colsX = [...new Set(L.cells.map(c => c.x))].sort((a, b) => a - b).slice(1);
+  const colsX = [...new Set(cells.map(c => c.x))].sort((a, b) => a - b).slice(1);
   colsX.forEach(x => { ctx.beginPath(); ctx.moveTo(x, f.y + 14); ctx.lineTo(x, f.y + f.h - 14); ctx.stroke(); });
 }
-function drawBackdrop(ctx, L) {
-  if (!cfg.featureBackdrop.enabled) return;
-  const t = theme(), f = L.frame, cx = f.x + f.w / 2, top = (L.jackpot ? L.jackpot.y : f.y);
-  const r = f.w * 0.55;
+function drawBackdrop(ctx, b) {
+  const cx = b.x + b.w / 2, r = b.w / 2, cy = b.y + b.h;
   ctx.save();
-  ctx.beginPath(); ctx.arc(cx, top + r * 0.75, r, Math.PI, 0); ctx.closePath();
+  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, 0); ctx.closePath();
   ctx.fillStyle = "#3a3a3a"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = G.frame; ctx.stroke();
-  for (let i = 1; i < 12; i++) { const a = Math.PI + i * Math.PI / 12; ctx.beginPath(); ctx.moveTo(cx, top + r * 0.75); ctx.lineTo(cx + Math.cos(a) * r, top + r * 0.75 + Math.sin(a) * r); ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 3; ctx.stroke(); }
+  for (let i = 1; i < 12; i++) { const a = Math.PI + i * Math.PI / 12; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 3; ctx.stroke(); }
   ctx.restore();
-  text(ctx, cfg.featureBackdrop.label || "FEATURE BACKDROP", cx, Math.max(28, top + r * 0.75 - r + 50), { size: 30, maxW: r, stroke: "rgba(0,0,0,.6)" });
+  text(ctx, cfg.featureBackdrop.label || "FEATURE BACKDROP", cx, Math.max(28, b.y + 50), { size: 30, maxW: r, stroke: "rgba(0,0,0,.6)" });
 }
-function drawJackpots(ctx, L) {
-  if (!L.jackpot) return;
-  const t = theme(), j = L.jackpot, tiers = cfg.jackpots.tiers.slice(0, 4), n = Math.max(1, tiers.length), gap = 10;
+function drawJackpots(ctx, j) {
+  const t = theme(), tiers = cfg.jackpots.tiers.slice(0, 4), n = Math.max(1, tiers.length), gap = 10;
   const w = (j.w - gap * (n - 1)) / n;
   tiers.forEach((tr, i) => {
     const x = j.x + i * (w + gap);
@@ -319,9 +468,8 @@ function drawJackpots(ctx, L) {
     text(ctx, money(tr.value), x + w - 18, j.y + j.h / 2, { size: 28, align: "right", maxW: w * 0.52, stroke: "rgba(0,0,0,.5)" });
   });
 }
-function drawTube(ctx, L) {
-  if (!L.tube) return;
-  const t = theme(), u = L.tube, vals = cfg.multiplierTube.values.slice(0, 5);
+function drawTube(ctx, u) {
+  const t = theme(), vals = cfg.multiplierTube.values.slice(0, 5);
   rr(ctx, u.x, u.y, u.w, u.h, u.w / 2); ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = t.light; ctx.stroke();
   plate(ctx, u.x - 8, u.y - 10, u.w + 16, 44, 14, t.primary, t.light, 3);
   plate(ctx, u.x - 8, u.y + u.h - 34, u.w + 16, 44, 14, t.primary, t.light, 3);
@@ -333,9 +481,9 @@ function drawTube(ctx, L) {
     text(ctx, String(v), u.x + u.w / 2, cy + 2, { size: 30, maxW: r * 1.8, stroke: "rgba(0,0,0,.6)", minSize: 10 });
   });
 }
-function drawLogo(ctx, L) {
-  const t = theme(), l = L.logo;
-  if (l.banner) {
+function drawLogo(ctx, l, banner) {
+  const t = theme();
+  if (banner) {
     plate(ctx, l.x - 6, l.y, l.w + 12, l.h + 20, 26, t.accent, shade(t.accent, -0.4), 4);
     rr(ctx, l.x + 14, l.y + 14, l.w - 28, l.h - 22, 14); ctx.fillStyle = shade(t.primary, -0.2); ctx.fill();
     text(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2 + 4, { size: 64, maxW: l.w - 80, color: t.accent, stroke: shade(t.primary, -0.7), minSize: 16 });
@@ -346,9 +494,8 @@ function drawLogo(ctx, L) {
   textBlock(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2, l.w - 40, { size: isTall ? 72 : 56, minSize: 14, maxLines: isTall ? 3 : 2, color: t.accent, stroke: shade(t.primary, -0.7) });
   text(ctx, "LOGO", l.x + l.w - 16, l.y + l.h - 22, { size: 14, align: "right", color: "rgba(255,255,255,.55)", weight: "700" });
 }
-function drawMascot(ctx, L) {
-  if (!L.mascot) return;
-  const t = theme(), m = L.mascot, cx = m.x + m.w / 2;
+function drawMascot(ctx, m) {
+  const t = theme(), cx = m.x + m.w / 2;
   ctx.save();
   ctx.fillStyle = shade(t.primary, -0.55); ctx.strokeStyle = t.light; ctx.lineWidth = 4;
   const headR = m.w * 0.17, headY = m.y + m.h * 0.2;
@@ -365,69 +512,45 @@ function drawMascot(ctx, L) {
   ctx.restore();
   text(ctx, "MASCOT", cx, m.y + m.h * 0.6, { size: 44, color: "rgba(255,255,255,.8)", stroke: "rgba(0,0,0,.5)" });
 }
-
-/* Left panel stack. state: { rebuy: bool } */
-function leftItems(state) {
-  const items = [], b = buyables();
-  if (state.mode === "freegame") return [{ type: "fgPanel", f: state.feature, h: 300 }];  // architecture 8.4
-  if (b.length === 1 || b.length === 2) b.forEach(f => items.push({ type: "buy", f, h: 130 }));
-  else if (b.length >= 3) items.push({ type: "buyN", n: b.length, h: 130 });
-  if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", f: rebuyTarget(), h: 130 });
-  cfg.betGroups.forEach(g => items.push({ type: "bet", g, h: 150 }));
-  const buttons = items.length;
-  if (buttons > MAX_LEFT_BUTTONS) errors.add(`Left panel has ${buttons} buttons${state.rebuy ? " in the Re-buy state" : ""}; the maximum is ${MAX_LEFT_BUTTONS}. Remove a free game or bet group.`);
-  if (cfg.winSummary.enabled && cfg.winSummary.rows.length) items.push({ type: "summary", rows: cfg.winSummary.rows.slice(0, 3), h: 30 + 56 * Math.min(3, cfg.winSummary.rows.length) });
-  return items;
-}
-function drawLeftPanel(ctx, L, state) {
-  const t = theme(), p = L.leftPanel, items = leftItems(state), gap = 16;
-  const total = items.reduce((a, i) => a + i.h, 0) + gap * Math.max(0, items.length - 1);
-  const avail = RIBBON.y - 20 - p.y;
-  let k = 1;
-  if (total > avail) { k = avail / total; warnings.add(`Left panel buttons scaled to ${Math.round(k * 100)}% to fit above the ribbon.`); }
-  const bw = 260 * Math.max(k, 0.75), x = p.x + (p.w - bw) / 2;
-  let y = p.y;
-  const syms = symbolSet().filter(s => s.kind !== "special");
-  for (const it of items) {
-    const h = it.h * k;
-    if (it.type === "buy" || it.type === "rebuy") {
-      const re = it.type === "rebuy";
-      plate(ctx, x, y, bw, h, 24, re ? shade(t.accent, -0.35) : t.primary, re ? "#fff" : t.accent, 5);
-      const head = (re ? "RE-BUY " : "BUY ") + it.f.name.toUpperCase();
-      textBlock(ctx, head, x + bw / 2, y + h * 0.38, bw - 30, { size: 30 * k, minSize: 11, maxLines: 2 });
-      text(ctx, money(priceOf(it.f)), x + bw / 2, y + h * 0.78, { size: 32 * k, maxW: bw - 30, color: re ? "#fff" : t.accent, stroke: "rgba(0,0,0,.6)" });
-    } else if (it.type === "buyN") {
-      plate(ctx, x, y, bw, h, 24, t.primary, t.accent, 5);
-      text(ctx, "BUY FEATURE", x + bw / 2, y + h * 0.38, { size: 34 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
-      text(ctx, `${it.n} OPTIONS`, x + bw / 2, y + h * 0.72, { size: 28 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
-    } else if (it.type === "bet") {
-      plate(ctx, x, y, bw, h, 24, shade(t.primary, -0.3), t.light, 5);
-      text(ctx, it.g.name.toUpperCase(), x + bw / 2, y + h * 0.22, { size: 30 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
-      text(ctx, `${it.g.options.length} OPTIONS`, x + bw / 2, y + h * 0.46, { size: 24 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
-      const tw = bw * 0.6, th = h * 0.22, tx = x + (bw - tw) / 2, ty = y + h * 0.62;
-      rr(ctx, tx, ty, tw, th, th / 2); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.stroke();
-      ctx.beginPath(); ctx.arc(tx + th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
-      text(ctx, "OFF", tx + tw - 14, ty + th / 2 + 1, { size: 18 * k, align: "right", color: G.textSub });
-    } else if (it.type === "fgPanel") {
-      plate(ctx, x, y, bw, h, 24, G.frameInner, G.line, 4);
-      text(ctx, "FREE SPINS", x + bw / 2, y + h * 0.15, { size: 30 * k, maxW: bw - 30 });
-      text(ctx, `1 / ${it.f.spins}`, x + bw / 2, y + h * 0.36, { size: 54 * k, maxW: bw - 30 });
-      ctx.strokeStyle = G.frame; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 20, y + h * 0.53); ctx.lineTo(x + bw - 20, y + h * 0.53); ctx.stroke();
-      text(ctx, "TOTAL WIN", x + bw / 2, y + h * 0.66, { size: 30 * k, maxW: bw - 30 });
-      text(ctx, money(0), x + bw / 2, y + h * 0.85, { size: 46 * k, maxW: bw - 30 });
-    } else if (it.type === "summary") {
-      rr(ctx, x, y, bw, h, 18); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = t.accent; ctx.stroke();
-      it.rows.forEach((r, i) => {
-        const ry = y + 15 * k + 56 * k * i + 28 * k;
-        text(ctx, String(r.count), x + 22, ry, { size: 30 * k, align: "left" });
-        const s = syms[i % syms.length]; drawSymbol(ctx, s, x + bw * 0.36, ry - 22 * k, 44 * k, 44 * k);
-        text(ctx, money(r.amount), x + bw - 18, ry, { size: 30 * k, align: "right", maxW: bw * 0.45, color: t.accent });
-      });
-    }
-    y += h + gap * k;
+/* One left panel item inside its box. k = text scale from the box height. */
+function drawLeftItem(ctx, b, it) {
+  const t = theme(), x = b.x, y = b.y, bw = b.w, h = b.h, k = h / it.h;
+  if (it.type === "buy" || it.type === "rebuy") {
+    const re = it.type === "rebuy";
+    plate(ctx, x, y, bw, h, 24, re ? shade(t.accent, -0.35) : t.primary, re ? "#fff" : t.accent, 5);
+    const head = (re ? "RE-BUY " : "BUY ") + it.f.name.toUpperCase();
+    textBlock(ctx, head, x + bw / 2, y + h * 0.38, bw - 30, { size: 30 * k, minSize: 11, maxLines: 2 });
+    text(ctx, money(priceOf(it.f)), x + bw / 2, y + h * 0.78, { size: 32 * k, maxW: bw - 30, color: re ? "#fff" : t.accent, stroke: "rgba(0,0,0,.6)" });
+  } else if (it.type === "buyN") {
+    plate(ctx, x, y, bw, h, 24, t.primary, t.accent, 5);
+    text(ctx, "BUY FEATURE", x + bw / 2, y + h * 0.38, { size: 34 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
+    text(ctx, `${it.n} OPTIONS`, x + bw / 2, y + h * 0.72, { size: 28 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+  } else if (it.type === "bet") {
+    plate(ctx, x, y, bw, h, 24, shade(t.primary, -0.3), t.light, 5);
+    text(ctx, it.g.name.toUpperCase(), x + bw / 2, y + h * 0.22, { size: 30 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
+    text(ctx, `${it.g.options.length} OPTIONS`, x + bw / 2, y + h * 0.46, { size: 24 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+    const tw = bw * 0.6, th = h * 0.22, tx = x + (bw - tw) / 2, ty = y + h * 0.62;
+    rr(ctx, tx, ty, tw, th, th / 2); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx + th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
+    text(ctx, "OFF", tx + tw - 14, ty + th / 2 + 1, { size: 18 * k, align: "right", color: G.textSub });
+  } else if (it.type === "fgPanel") {
+    plate(ctx, x, y, bw, h, 24, G.frameInner, G.line, 4);
+    text(ctx, "FREE SPINS", x + bw / 2, y + h * 0.15, { size: 30 * k, maxW: bw - 30 });
+    text(ctx, `1 / ${it.f.spins}`, x + bw / 2, y + h * 0.36, { size: 54 * k, maxW: bw - 30 });
+    ctx.strokeStyle = G.frame; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 20, y + h * 0.53); ctx.lineTo(x + bw - 20, y + h * 0.53); ctx.stroke();
+    text(ctx, "TOTAL WIN", x + bw / 2, y + h * 0.66, { size: 30 * k, maxW: bw - 30 });
+    text(ctx, money(0), x + bw / 2, y + h * 0.85, { size: 46 * k, maxW: bw - 30 });
+  } else if (it.type === "summary") {
+    const syms = symbolSet().filter(s => s.kind !== "special");
+    rr(ctx, x, y, bw, h, 18); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = t.accent; ctx.stroke();
+    it.rows.forEach((r, i) => {
+      const ry = y + 15 * k + 56 * k * i + 28 * k;
+      text(ctx, String(r.count), x + 22, ry, { size: 30 * k, align: "left" });
+      const s = syms[i % syms.length]; drawSymbol(ctx, s, x + bw * 0.36, ry - 22 * k, 44 * k, 44 * k);
+      text(ctx, money(r.amount), x + bw - 18, ry, { size: 30 * k, align: "right", maxW: bw * 0.45, color: t.accent });
+    });
   }
 }
-
 function roundBtn(ctx, cx, cy, r, fill, label, { size, ring = "rgba(255,255,255,.8)" } = {}) {
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = Math.max(3, r * 0.08); ctx.strokeStyle = ring; ctx.stroke();
@@ -473,166 +596,105 @@ function drawRibbon(ctx, opts = {}) {
   plate(ctx, 1470, R.y + 82, 160, 34, 17, G.panel, "rgba(255,255,255,.7)", 3);
   text(ctx, "AUTOPLAY", 1550, R.y + 100, { size: 20, color: "#fff" });
 }
-function drawTopRight(ctx) {
-  if (!cfg.ribbon.showLobbyAndClose) return;
+function drawTopRight(ctx, b) {
   const t = theme();
-  plate(ctx, 1560, 20, 130, 50, 25, t.accent, "rgba(0,0,0,.4)", 3);
-  text(ctx, "LOBBY", 1625, 46, { size: 22, color: "#1f1f1f" });
-  roundBtn(ctx, 1730, 45, 26, G.panel, "✕", { size: 24 });
+  plate(ctx, b.x, b.y + 1, 130, 50, 25, t.accent, "rgba(0,0,0,.4)", 3);
+  text(ctx, "LOBBY", b.x + 65, b.y + 27, { size: 22, color: "#1f1f1f" });
+  roundBtn(ctx, b.x + 170, b.y + 26, 26, G.panel, "✕", { size: 24 });
 }
 
-/* ---------- full base scene ---------- */
-function drawBase(ctx, state = {}) {
-  const L = computeLayout();
-  drawBackground(ctx);
-  ctx.save(); ctx.translate(SAFE_X, 0);
-  drawBackdrop(ctx, L);
-  drawJackpots(ctx, L);
-  drawGrid(ctx, L);
-  drawTube(ctx, L);
-  drawMascot(ctx, L);
-  drawLeftPanel(ctx, L, state);
-  drawLogo(ctx, L);
-  drawTopRight(ctx);
-  drawRibbon(ctx, state.ribbon || {});
-  ctx.restore();
-  return L;
+/* popup and overlay parts */
+function drawModalPlate(ctx, b) { plate(ctx, b.x, b.y, b.w, b.h, 28, G.frameInner, G.frame, 6); }
+function drawOverlayPlate(ctx, b, label) {
+  plate(ctx, b.x, b.y, b.w, b.h, 30, G.frameInner, G.frame, 4);
+  text(ctx, label, b.x + 20, b.y + 26, { size: 16, align: "left", color: G.textSub, weight: "600" });
 }
-function dim(ctx) { ctx.fillStyle = G.dim; ctx.fillRect(0, 0, W, H); }
-
-/* ---------- popups (safe coordinates) ---------- */
-function modalBox(ctx, w, h) {
-  const t = theme(), x = (SAFE_W - w) / 2, y = Math.max(40, (RIBBON.y - h) / 2 + 10);
-  if (w > SAFE_W - 80 || y + h > H - 40) warnings.add("A popup is larger than the safe area margin allows.");
-  plate(ctx, x, y, w, h, 28, G.frameInner, G.frame, 6);
-  return { x, y, w, h };
+function drawOctPlate(ctx, b) {
+  const c = 60, { x, y, w, h } = b;
+  ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c); ctx.lineTo(x + w, y + h - c); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h); ctx.lineTo(x, y + h - c); ctx.lineTo(x, y + c); ctx.closePath();
+  ctx.fillStyle = G.panel; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = G.line; ctx.stroke();
 }
-function closeX(ctx, x, y) { roundBtn(ctx, x, y, 30, G.panel, "✕", { size: 28 }); }
-function betControl(ctx, cx, y, label, value) {
-  const t = theme();
+/* Text centred in its box; font size scales with the box height (1 at the automatic size). */
+function drawTextEl(ctx, b, str, o) {
+  const k = b.h / Math.round(o.size * 1.3);
+  text(ctx, str, b.x + b.w / 2, b.y + b.h / 2, { ...o, size: o.size * k, minSize: Math.min(o.minSize || 12, o.size * k), maxW: b.w });
+}
+function drawTextBlockEl(ctx, b, str, o) { textBlock(ctx, str, b.x + b.w / 2, b.y + b.h / 2, b.w, o); }
+function drawRoundEl(ctx, b, fill, label, size) { const r = Math.min(b.w, b.h) / 2; roundBtn(ctx, b.x + b.w / 2, b.y + b.h / 2, r, fill, label, { size: size * r / 30 }); }
+function drawButtonEl(ctx, b, fill, label, size) { plate(ctx, b.x, b.y, b.w, b.h, 20, fill, "#fff", 3); text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 1, { size: size * b.h / 80, maxW: b.w - 16 }); }
+function drawIconButtonEl(ctx, b, fill, icon) { plate(ctx, b.x, b.y, b.w, b.h, 24, fill, "#fff", 4); text(ctx, icon, b.x + b.w / 2, b.y + 72, { size: 90 * b.h / 140, weight: "400", font: "Arial, sans-serif" }); }
+function drawLabelPlate(ctx, b, str, o) { plate(ctx, b.x, b.y, b.w, b.h, o.r, o.fill, o.stroke, o.lw); text(ctx, str, b.x + b.w / 2, b.y + b.h / 2 + o.dy, { size: o.size, maxW: b.w - o.pad * 2, minSize: o.minSize }); }
+function drawBetControl(ctx, b, label, value) {
+  const t = theme(), cx = b.x + b.w / 2, y = b.y + 20;
   text(ctx, label, cx, y, { size: 28, color: "#fff", stroke: "rgba(0,0,0,.5)" });
   rr(ctx, cx - 150, y + 26, 300, 70, 16); ctx.fillStyle = shade(t.primary, -0.6); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.stroke();
   text(ctx, value, cx, y + 63, { size: 40, color: t.accent, maxW: 270, stroke: "rgba(0,0,0,.5)" });
   roundBtn(ctx, cx - 205, y + 61, 36, shade(t.primary, -0.5), "−", { size: 44 });
   roundBtn(ctx, cx + 205, y + 61, 36, shade(t.primary, -0.5), "+", { size: 44 });
 }
-function card(ctx, x, y, w, h, title, value, desc, highlight) {
-  const t = theme();
+function drawCard(ctx, b, title, value, desc, highlight) {
+  const t = theme(), { x, y, w, h } = b;
   plate(ctx, x, y, w, h, 18, shade(t.primary, -0.4), highlight ? t.accent : "rgba(255,255,255,.7)", 4);
   textBlock(ctx, title.toUpperCase(), x + w / 2, y + h * 0.2, w - 28, { size: 28, minSize: 12, maxLines: 2 });
   text(ctx, value, x + w / 2, y + h * 0.52, { size: 44, maxW: w - 28, color: t.accent, stroke: "rgba(0,0,0,.6)" });
   textBlock(ctx, String(desc || "").toUpperCase(), x + w / 2, y + h * 0.8, w - 28, { size: 20, minSize: 10, maxLines: 2, color: "#e8e8f0" });
 }
-/* grid of option cards inside a modal: 1 row up to 4, wraps to 2 rows above 4 */
-function cardsModal(ctx, title, entries, betLabel) {
-  const n = entries.length, perRow = n <= 4 ? n : Math.ceil(n / 2), rows = n <= 4 ? 1 : 2;
-  const cw = 300, ch = 200, gap = 22;
-  const w = Math.max(760, perRow * cw + (perRow - 1) * gap + 80), h = 110 + rows * ch + (rows - 1) * gap + 170;
-  const m = modalBox(ctx, w, h);
-  text(ctx, title.toUpperCase(), m.x + m.w / 2, m.y + 55, { size: 46, maxW: m.w - 200, stroke: "rgba(0,0,0,.6)" });
-  closeX(ctx, m.x + m.w - 50, m.y + 50);
-  entries.forEach((e, i) => {
-    const r = Math.floor(i / perRow), c = i % perRow, inRow = Math.min(perRow, n - r * perRow);
-    const rowW = inRow * cw + (inRow - 1) * gap, x0 = m.x + (m.w - rowW) / 2;
-    card(ctx, x0 + c * (cw + gap), m.y + 110 + r * (ch + gap), cw, ch, e.title, e.value, e.desc, e.highlight);
-  });
-  betControl(ctx, m.x + m.w / 2, m.y + m.h - 135, betLabel, money(cfg.baseBet));
-}
-function drawBuyPopup(ctx) {
-  cardsModal(ctx, "Buy Feature", buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description })), "BASE BET");
-}
-function drawConfirmFromPopup(ctx, f) {
-  const t = theme(), m = modalBox(ctx, 720, 560);
-  roundBtn(ctx, m.x + 50, m.y + 50, 30, shade(t.primary, -0.5), "←", { size: 30 });
-  closeX(ctx, m.x + m.w - 50, m.y + 50);
-  text(ctx, "CONFIRM BUY", m.x + m.w / 2, m.y + 55, { size: 46, maxW: m.w - 200, stroke: "rgba(0,0,0,.6)" });
-  card(ctx, m.x + (m.w - 420) / 2, m.y + 115, 420, 250, f.name, money(priceOf(f)), f.description, true);
-  plate(ctx, m.x + m.w / 2 - 250, m.y + m.h - 130, 220, 80, 20, G.panel, "#fff", 3);
-  text(ctx, "CANCEL", m.x + m.w / 2 - 140, m.y + m.h - 89, { size: 32 });
-  plate(ctx, m.x + m.w / 2 + 30, m.y + m.h - 130, 220, 80, 20, G.panelAlt, "#fff", 3);
-  text(ctx, "YES", m.x + m.w / 2 + 140, m.y + m.h - 89, { size: 36 });
-}
-function drawConfirmFromSide(ctx, f) {
-  const t = theme(), w = 760, h = 540, x = (SAFE_W - w) / 2, y = 90;
-  // octagonal plate
-  const c = 60;
-  ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c); ctx.lineTo(x + w, y + h - c); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h); ctx.lineTo(x, y + h - c); ctx.lineTo(x, y + c); ctx.closePath();
-  ctx.fillStyle = G.panel; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = G.line; ctx.stroke();
-  textBlock(ctx, ("BUY " + f.name).toUpperCase(), x + w / 2, y + 170, w - 120, { size: 92, minSize: 30, maxLines: 2, color: t.accent, stroke: shade(t.primary, -0.7) });
-  text(ctx, money(priceOf(f)), x + w / 2, y + 380, { size: 100, maxW: w - 120, stroke: "rgba(0,0,0,.6)" });
-  // X and check
-  plate(ctx, x + w / 2 - 190, y + h - 60, 160, 140, 24, G.panel, "#fff", 4);
-  text(ctx, "✕", x + w / 2 - 110, y + h + 12, { size: 90, weight: "400", font: "Arial, sans-serif" });
-  plate(ctx, x + w / 2 + 30, y + h - 60, 160, 140, 24, G.panelAlt, "#fff", 4);
-  text(ctx, "✓", x + w / 2 + 110, y + h + 12, { size: 90, weight: "400", font: "Arial, sans-serif" });
-}
-function drawTotalBetControl(ctx) {
+function drawTotalBetControl(ctx, b) {
   // drawn undimmed over the ribbon centre (ref09/ref10)
-  const t = theme(), cx = 905, y = RIBBON.y;
+  const t = theme(), cx = b.x + b.w / 2, y = b.y - 4;
   text(ctx, "TOTAL BET", cx, y + 18, { size: 24, color: "#fff", stroke: "rgba(0,0,0,.6)" });
   rr(ctx, cx - 110, y + 38, 220, 56, 12); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.stroke();
   text(ctx, money(cfg.baseBet), cx, y + 67, { size: 30, maxW: 200 });
   roundBtn(ctx, cx - 160, y + 66, 32, shade(t.primary, -0.5), "−", { size: 40 });
   roundBtn(ctx, cx + 160, y + 66, 32, shade(t.primary, -0.5), "+", { size: 40 });
 }
-function drawBetGroupPopup(ctx, g) {
-  cardsModal(ctx, g.name, g.options.map(o => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description })), "BASE BET");
-}
+function dim(ctx) { ctx.fillStyle = G.dim; ctx.fillRect(0, 0, W, H); }
 
-/* ---------- full-screen overlays (architecture 8.3, 8.7) ---------- */
-function overlayArea() { return { x: 40, y: 40, w: SAFE_W - 80, h: RIBBON.y - 60 }; }
-function pressAnywhere(ctx, a) { text(ctx, "PRESS ANYWHERE TO CONTINUE", a.x + a.w / 2, a.y + a.h - 50, { size: 24, color: G.textSub, weight: "600" }); }
-function drawFreeGameIntro(ctx, f) {
-  const a = overlayArea(), cx = a.x + a.w / 2;
-  plate(ctx, a.x + 160, a.y + 40, a.w - 320, a.h - 80, 30, G.frameInner, G.frame, 4);
-  text(ctx, "FREE GAME INTRO", a.x + 180, a.y + 66, { size: 16, align: "left", color: G.textSub, weight: "600" });
-  textBlock(ctx, f.name.toUpperCase(), cx, a.y + 230, a.w - 420, { size: 110, minSize: 40, maxLines: 2, stroke: null });
-  text(ctx, `YOU HAVE WON ${f.spins} FREE SPINS`, cx, a.y + 420, { size: 52, maxW: a.w - 420 });
-  if (f.introExtraLine) text(ctx, String(f.introExtraLine).toUpperCase(), cx, a.y + 500, { size: 40, maxW: a.w - 420, color: G.textSub });
-  pressAnywhere(ctx, { x: a.x, y: a.y, w: a.w, h: a.h - 40 });
-}
-function drawFreeGameOutro(ctx, f) {
-  const a = overlayArea(), cx = a.x + a.w / 2;
-  plate(ctx, a.x + 160, a.y + 40, a.w - 320, a.h - 80, 30, G.frameInner, G.frame, 4);
-  text(ctx, "FREE GAME OUTRO", a.x + 180, a.y + 66, { size: 16, align: "left", color: G.textSub, weight: "600" });
-  text(ctx, "CONGRATULATIONS", cx, a.y + 230, { size: 110, maxW: a.w - 420, minSize: 40 });
-  text(ctx, `YOU HAVE WON ${money(+f.outroWin || 0)}`, cx, a.y + 400, { size: 60, maxW: a.w - 420 });
-  text(ctx, `IN ${f.spins} FREE SPINS`, cx, a.y + 475, { size: 44, maxW: a.w - 420, color: G.textSub });
-  pressAnywhere(ctx, { x: a.x, y: a.y, w: a.w, h: a.h - 40 });
-}
-function drawBigWin(ctx, tier) {
-  const a = overlayArea(), cx = a.x + a.w / 2;
-  plate(ctx, a.x + 220, a.y + 150, a.w - 440, 260, 40, G.panel, G.line, 5);
-  text(ctx, String(tier.name).toUpperCase(), cx, a.y + 282, { size: 150, maxW: a.w - 520, minSize: 40 });
-  plate(ctx, cx - 380, a.y + 470, 760, 160, 30, G.frameInner, G.frame, 4);
-  text(ctx, money((+tier.multiplier || 0) * cfg.baseBet), cx, a.y + 552, { size: 110, maxW: 700, minSize: 30 });
-  text(ctx, `${+tier.multiplier || 0}x BET`, cx, a.y + 680, { size: 30, color: G.textSub, weight: "600" });
-}
-
-/* ---------- screen list ---------- */
+/* =========================================================================
+   SCREENS (architecture 8). A screen = base state + optional overlay elements.
+   ========================================================================= */
 function screens() {
   // Order follows Darshan's flow (architecture 8): base > buy > intro > free game > outro > base (re-buy), then bet popups and big wins.
   const list = [], b = buyables(), nb = b.length;
-  const over = (state, fn) => ctx => { drawBase(ctx, state); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); fn(ctx); ctx.restore(); };
-  const add = (nn, screen, item, label, draw) => list.push({ id: nn + screen + (item || ""), nn, file: screen + (item ? "_" + slug(item) : ""), label: nn + " " + label, draw });
-  add("01", "base", null, "Base game", ctx => drawBase(ctx));
+  const add = (nn, screen, item, label, base, overlay) => {
+    const file = screen + (item ? "_" + slug(item) : "");
+    list.push({ id: nn + "_" + file, key: nn + "_" + file, nn, file, label: nn + " " + label, base, overlay: overlay || null, draw: ctx => drawScreen(ctx, list.find(s => s.file === file && s.nn === nn)) });
+  };
+  add("01", "base", null, "Base game", {});
   if (nb >= 3) {
-    add("02", "buy-feature-popup", null, "Buy Feature popup", over({}, drawBuyPopup));
-    add("03", "confirm-buy", b[0].name, "Confirm Buy: " + b[0].name, over({}, ctx => drawConfirmFromPopup(ctx, b[0])));  // one image (Q6)
+    add("02", "buy-feature-popup", null, "Buy Feature popup", {}, () => cardsModalElements("Buy Feature", buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description })), "BASE BET"));
+    add("03", "confirm-buy", b[0].name, "Confirm Buy: " + b[0].name, {}, () => confirmPopupElements(b[0]));  // one image (Q6)
   } else {
-    b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, over({ ribbon: { hideMessage: true } }, ctx => { drawTotalBetControl(ctx); drawConfirmFromSide(ctx, f); })));
+    b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, { ribbon: { hideMessage: true } }, () => confirmSideElements(f)));
   }
   cfg.freeGames.forEach(f => {
     const fg = { mode: "freegame", feature: f, ribbon: { message: "FREE SPINS" } };
-    add("04", "freegame-intro", f.name, "Intro: " + f.name, over({}, ctx => drawFreeGameIntro(ctx, f)));
-    add("05", "freegame", f.name, "Free game: " + f.name, ctx => drawBase(ctx, fg));
-    add("06", "freegame-outro", f.name, "Outro: " + f.name, over(fg, ctx => drawFreeGameOutro(ctx, f)));
+    add("04", "freegame-intro", f.name, "Intro: " + f.name, {}, () => introOutroElements("intro", f));
+    add("05", "freegame", f.name, "Free game: " + f.name, fg);
+    add("06", "freegame-outro", f.name, "Outro: " + f.name, fg, () => introOutroElements("outro", f));
   });
-  if (nb && rebuyTarget()) add("07", "rebuy", null, "Re-buy state", ctx => drawBase(ctx, { rebuy: true }));
-  cfg.betGroups.forEach(g => add("08", "bet-popup", g.name, g.name + " popup", over({ ribbon: { message: "PLACE YOUR BETS!" } }, ctx => drawBetGroupPopup(ctx, g))));
-  cfg.bigWins.slice(0, 5).forEach(t => add("09", "bigwin", t.name, t.name, over({}, ctx => drawBigWin(ctx, t))));
+  if (nb && rebuyTarget()) add("07", "rebuy", null, "Re-buy state", { rebuy: true });
+  cfg.betGroups.forEach(g => add("08", "bet-popup", g.name, g.name + " popup", { ribbon: { message: "PLACE YOUR BETS!" } },
+    () => cardsModalElements(g.name, g.options.map(o => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description })), "BASE BET")));
+  cfg.bigWins.slice(0, 5).forEach(t => add("09", "bigwin", t.name, t.name, {}, () => bigWinElements(t)));
   return list;
 }
+/* All elements of a screen, with final boxes: { base: [...], overlay: [...] } */
+function sceneOf(screen) {
+  const base = baseElements(screen.base), overlay = screen.overlay ? screen.overlay() : [];
+  checkSafeArea(base, screen.label); checkSafeArea(overlay, screen.label);
+  return { base, overlay };
+}
+function drawElements(ctx, list) { ctx.save(); ctx.translate(SAFE_X, 0); for (const e of list) e.draw(ctx, e.box, e); ctx.restore(); }
+function drawScreen(ctx, screen) {
+  const sc = sceneOf(screen);
+  drawBackground(ctx);
+  drawElements(ctx, sc.base);
+  if (sc.overlay.length) { dim(ctx); drawElements(ctx, sc.overlay); }
+  return sc;
+}
+/* Base scene on its own (used by checks). */
+function drawBase(ctx, state = {}) { const els = baseElements(state); drawBackground(ctx); drawElements(ctx, els); return els; }
 
 function render(canvas, screen, overlay) {
   const ctx = canvas.getContext("2d");
@@ -698,6 +760,7 @@ function field(label, path, type = "text", opts = {}) {
   let el;
   if (type === "select") { el = document.createElement("select"); opts.options.forEach(o => { const op = document.createElement("option"); op.value = o; op.textContent = o; el.appendChild(op); }); el.value = getPath(cfg, path); }
   else { el = document.createElement("input"); el.type = type; if (type === "checkbox") el.checked = !!getPath(cfg, path); else el.value = opts.fmt ? opts.fmt(getPath(cfg, path)) : getPath(cfg, path); if (opts.step) el.step = opts.step; }
+  el.addEventListener("change", () => { normalise(cfg); onChange(true); });
   el.addEventListener("input", () => {
     let v = type === "checkbox" ? el.checked : type === "number" ? parseFloat(el.value) : el.value;
     if (type === "number" && isNaN(v)) return;
@@ -829,7 +892,23 @@ function buildForm() {
   F.appendChild(fs("Config JSON", [ta, apply], "Edit directly and press Apply, or use the form above."));
 }
 
-function loadConfig(obj) { cfg = deepMerge(DEFAULT_CONFIG, obj); onChange(true); }
+/* One place for every clamp (architecture 5.1). Mutates and returns cfg. */
+function normalise(c) {
+  const clamp = (v, lo, hi, d) => { v = Number(v); return isNaN(v) ? d : Math.max(lo, Math.min(hi, v)); };
+  c.grid.cols = clamp(c.grid.cols, 3, 8, 6) | 0; c.grid.rows = clamp(c.grid.rows, 3, 8, 5) | 0;
+  c.grid.rowsPerReel = (Array.isArray(c.grid.rowsPerReel) ? c.grid.rowsPerReel : []).slice(0, 7).map(v => clamp(v, 1, 12, 4) | 0);
+  if (!["5x3", "5x4", "6x5", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
+  c.symbols.high = clamp(c.symbols.high, 0, 8, 4) | 0; c.symbols.low = clamp(c.symbols.low, 0, 8, 6) | 0;
+  c.currency.decimals = clamp(c.currency.decimals, 0, 4, 2) | 0;
+  c.export.jpgQuality = clamp(c.export.jpgQuality, 0.1, 1, 0.92);
+  c.bigWins = (c.bigWins || []).slice(0, 5);
+  c.jackpots.tiers = (c.jackpots.tiers || []).slice(0, 4);
+  c.multiplierTube.values = (c.multiplierTube.values || []).slice(0, 5);
+  c.winSummary.rows = (c.winSummary.rows || []).slice(0, 3);
+  if (!["top-center", "top-left", "top-right", "right-side"].includes(c.logo.position)) c.logo.position = "top-center";
+  return c;
+}
+function loadConfig(obj) { cfg = normalise(deepMerge(DEFAULT_CONFIG, obj)); onChange(true); }
 let raf = 0;
 function onChange(rebuildForm) {
   if (rebuildForm) buildForm();
@@ -857,7 +936,13 @@ $("#btnDownload").onclick = async () => { const s = screens().find(s => s.id ===
 $("#btnZip").onclick = downloadAll;
 
 // expose for automated checks
-window.LayGenD = { screens, render, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
+/* Boxes of every element on a screen, for checks and the editor. */
+function sceneBoxes(key) {
+  const s = screens().find(s => s.key === key); if (!s) return null;
+  const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent });
+  return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
+}
+window.LayGenD = { screens, sceneBoxes, normalise, render, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
 buildForm(); refresh();
 </script>
 </body>
