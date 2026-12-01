@@ -170,6 +170,28 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(F.betOn === true, 'feature active switches the first bet group on');
   check(F.badStyles.fgPanel === 'count' && F.badStyles.bigWin === 'plates', 'unknown styles fall back to the defaults');
 
+  // Release G: jackpot chests, banner slots, splash and loading screens
+  const Gr = await page.evaluate(() => {
+    const L = LayGenD, out = {};
+    const run = (name, cfg, key) => { L.loadConfig(cfg); L.sweep(); const keys = L.screens().map(s => s.key), b = L.sceneBoxes(key); out[name] = { keys, ids: b ? [...b.base, ...b.overlay].map(e => e.id) : [], e: L.errors(), w: L.warnings(), lay: L.computeLayout() }; };
+    run('chests', { jackpots: { enabled: true, style: 'chests' } }, '01_base');
+    run('banners', { bannerSlots: { enabled: true, labels: ['A', 'B', 'C', 'D', 'E'] } }, '01_base');
+    run('start', { startScreens: { splash: true, loading: true, volatility: 9 } }, '00_splash');
+    out.vol = L.config.startScreens.volatility;
+    L.loadConfig({});
+    return out;
+  });
+  check(!Gr.chests.e.length && !Gr.chests.w.length && Gr.chests.lay.jackpot.h === 130 && Gr.chests.lay.jackpot.y >= 130, 'jackpot chests: taller row clear of the logo, no problems');
+  check(Gr.chests.lay.frame.y >= Gr.chests.lay.jackpot.y + Gr.chests.lay.jackpot.h, 'grid sits below the chests');
+  check(Gr.banners.ids.includes('bannerSlots') && Gr.banners.lay.frame.y >= Gr.banners.lay.banners.y + Gr.banners.lay.banners.h, 'banner slots sit above the grid');
+  check(Gr.banners.w.some(w => /first 4 banner slots/.test(w)), 'more than 4 banner slots cut with a warning');
+  check(Gr.start.keys[0] === '00_loading' && Gr.start.keys[1] === '00_splash' && Gr.start.keys[2] === '01_base', 'loading and splash screens come first: ' + Gr.start.keys.slice(0, 3));
+  check(['splash.logo', 'splash.tagline', 'splash.play', 'splash.volatility', 'splash.dontShow'].every(i => Gr.start.ids.includes(i)), 'splash screen parts');
+  check(!Gr.start.e.length && Gr.vol === 5, 'start screens without problems; volatility clamped to 5');
+  const cards2 = await page.evaluate(() => { LayGenD.loadConfig({ startScreens: { splash: true, loading: true } }); return new Promise(r => setTimeout(() => r([...document.querySelectorAll('#tabs .thumb .ty')].slice(0, 2).map(t => t.textContent)), 200)); });
+  check(/Loading/i.test(cards2[0]) && /Splash/i.test(cards2[1]), 'screen list names the start screens ' + cards2);
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   // grid size templates (Darshan, 2026-12-01): 3x3, 5x3, 5x5, 6x6, 7x7, 8x8, each clean and inside the safe area
   const opts = await page.evaluate(() => [...document.querySelectorAll('#templatePick optgroup[label="Grid size"] option')].map(o => o.textContent));
   check(JSON.stringify(opts) === JSON.stringify(['3x3 grid', '5x3 grid', '5x5 grid', '6x6 grid', '7x7 grid', '8x8 grid']), 'grid size templates listed: ' + opts);

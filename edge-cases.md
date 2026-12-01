@@ -198,6 +198,16 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | 15.5 | More than 6 card lines in JSON | First 6 are used | Handled |
 | 15.6 | Feature active with no bet groups | Screen still made; only the ribbon message shows the state | Handled |
 
+## 16. Jackpots, banner slots and start screens (release G)
+
+| # | Scenario | Expected | Status |
+|---|---|---|---|
+| 16.1 | Jackpot chests with a top-centre logo | Row starts below the logo; grid shrinks to fit | Tested |
+| 16.2 | More than 4 banner slots | First 4 used, warning | Tested |
+| 16.3 | Volatility outside 1 to 5 | Clamped | Tested |
+| 16.4 | Splash and loading both on | Loading first, then splash, then the base game | Tested |
+| 16.5 | Banner slots on with no labels | No row drawn | Handled |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

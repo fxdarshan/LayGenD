@@ -692,10 +692,10 @@ Darshan approved the whole proposal built from references ref14 to ref62, plus t
 | 11 | Feature active screen (`featureActive.enabled`, label editable): base game with the first bet group switched ON and highlighted, ribbon message = the label (e.g. BONUS ACTIVE). Screen 07_feature-active | F | done |
 | 13 | Feature card (`freeGames[i].featureCard`, `cardLines` up to 6): popup with the feature name and one bulleted line per rule, press anywhere. Screen 04_feature-card_{feature}, before the intro | F | done |
 | 14 | Bonus outro (`styles.outro = "amountPlate"`): title (per free game `outroTitle`, default TOTAL WIN) over a big amount plate and "IN n FREE SPINS". `outroTitle` also replaces CONGRATULATIONS in the other outro styles | F | done |
-| 12 | Jackpot labels with chests | G | planned |
-| 7 | Row of banner slots above the grid | G | planned |
-| 15 | Splash screen: mascot, logo, tagline, play button, volatility badge, don't-show checkbox | G | planned |
-| 17 | Loading screen: logo, progress bar, provider placeholder | G | planned |
+| 12 | Jackpot chests (`jackpots.style = "chests"`): a chest per tier above a name and value plate; the jackpot row grows to 130 px | G | done |
+| 7 | Banner slots (`bannerSlots.enabled`, up to 4 `labels`): a row of dashed placeholder slots between the logo / jackpots and the grid. With a top-centre logo, chests and banner slots start below it (y 130) | G | done |
+| 15 | Splash screen (`startScreens.splash`): full screen, mascot left, logo, tagline plate, volatility 1 to 5 bolts, PLAY button, DON'T SHOW NEXT TIME checkbox. Screen 00_splash | G | done |
+| 17 | Loading screen (`startScreens.loading`): full screen, logo, progress bar at 65%, LOADING 65%, provider placeholder. Screen 00_loading, before the splash | G | done |
 | 16 | Split-grid bonus game type: two grids, Bonus total / respins headers, multiplier markers | H | planned |
 | - | Game type setting: Standard / Multihold (2x2 free game grids, inactive grids locked, centre "N FREE SPINS" label) / Split-grid bonus | H | planned |
 
