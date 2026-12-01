@@ -270,7 +270,7 @@ Darshan said "go" on the whole proposal (architecture 20). Four releases, each w
 
 | Release | Items | Status |
 |---|---|---|
-| E | Reset button (9), always popup for 2 buyables, editable popup titles (5), 5x5 preset (8), top-left logo above the side buttons (6), readable screen list (icons + bold names), bottom UI band clearly marked | Done |
+| E | Reset button (9), always popup for 2 buyables, editable popup titles (5), 5x5 preset (8), grid size templates 3x3 to 8x8, top-left logo above the side buttons (6), readable screen list (icons + bold names), bottom UI band clearly marked | Done |
 | F | Big win styles (1, 10), intro / outro plaque (4), free spins left panel (2), free game ribbon (3), feature active state (11), feature intro card (13), bonus outro (14) | Planned |
 | G | Jackpot chests (12), banner slots (7), splash screen (15), loading screen (17) | Planned |
 | H | Game types: Standard / Multihold 2x2 / Split-grid bonus (16) | Planned |

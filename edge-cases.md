@@ -103,7 +103,7 @@ Message types: **Warning** is shown under the preview, and export still works. *
 
 | # | Scenario | What happens | Status |
 |---|---|---|---|
-| 7.1 | 5x3, 5x4, 6x5, 7-column variable (typed in or from the seed), custom 8x8 | Laid out and checked | Tested |
+| 7.1 | 3x3, 5x3, 5x4, 5x5, 6x5, 6x6, 7x7, 8x8, 7-column variable (typed in or from the seed), custom up to 8x8 | Laid out and checked; the grid size templates load each square or 5-reel grid with no problems | Tested |
 | 7.2 | Custom columns or rows outside 3 to 8 | Clamped to 3 to 8 | Handled (probe: 99 x 0 → 8 x 3) |
 | 7.3 | Unknown grid type in JSON | Falls back to 6x5 | Handled (probe) |
 | 7.4 | Rows per reel outside 1 to 12, or more than 7 reels | Clamped to 1 to 12 and cut to 7 reels | Handled |

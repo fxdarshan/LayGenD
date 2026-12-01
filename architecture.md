@@ -195,7 +195,7 @@ All boxes are `{x, y, w, h}` in **safe area coordinates** (origin top-left of th
 ### 6.3 Grid sizing
 
 - Frame padding 14 px.
-- Fixed grids (5x3, 5x4, 5x5, 6x5, custom): square cells, `cell = min(innerW / cols, innerH / rows)`.
+- Fixed grids (3x3, 5x3, 5x4, 5x5, 6x5, 6x6, 7x7, 8x8, custom): square cells, `cell = min(innerW / cols, innerH / rows)`.
 - 7 column variable: reel width `min(innerW / 7, innerH / 4.2)`; every reel uses the full inner height, split equally between its rows.
 - Frame is centred in the (adjusted) grid area.
 - Warning if any cell side is below 60 px (PS 9).
@@ -680,6 +680,7 @@ Darshan approved the whole proposal built from references ref14 to ref62, plus t
 | 5 | Editable popup titles: `popupTitles.buyFeature`, `popupTitles.confirmBuy`, and `betGroups[i].title` (falls back to the group name), e.g. "SELECT A SPECIAL BET". Editable from the form and by clicking the title | E | done |
 | 6 | Top-left logo sits above the side buttons (320 x 190) and pushes them down (panel starts at y 205); gaps shrink first, then buttons scale | E | done |
 | 8 | 5x5 grid preset | E | done |
+| - | Grid size templates 3x3, 5x3, 5x5, 6x6, 7x7, 8x8 in the template dropdown (Darshan, 2026-12-01): the default game on each grid; 3x3, 6x6, 7x7, 8x8 are also grid types. The grid scales to fit between the side buttons and the mascot | E | done |
 | 9 | Reset button (↺) on every adjusted element, top-right outside the corner; red = all screens edit, orange = this screen edit | E | done |
 | - | Screen list: icon + bold screen type + feature name instead of tiny images (Darshan, 2026-12-01: thumbnails were unreadable) | E | done |
 | - | Bottom UI clearly apart from game art: solid near-black band, bright top edge, zone dividers; in the editor an orange dashed outline and a "BOTTOM UI / fixed system bar" tag in the bleed (not exported) | E | done |

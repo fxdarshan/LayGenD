@@ -138,6 +138,18 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   const band = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2500; c.height = 999; LayGenD.render(c, LayGenD.screens()[0], false); const g = c.getContext('2d'); const top = g.getImageData(361 + 900, 879 + 1, 1, 1).data, mid = g.getImageData(361 + 700, 879 + 100, 1, 1).data; return { top: [...top], mid: [...mid] }; });
   check(band.top[0] > 180 && band.mid[0] < 40 && band.mid[3] === 255, 'bottom UI is a solid band with a bright top edge ' + JSON.stringify(band));
 
+  // grid size templates (Darshan, 2026-12-01): 3x3, 5x3, 5x5, 6x6, 7x7, 8x8, each clean and inside the safe area
+  const opts = await page.evaluate(() => [...document.querySelectorAll('#templatePick optgroup[label="Grid size"] option')].map(o => o.textContent));
+  check(JSON.stringify(opts) === JSON.stringify(['3x3 grid', '5x3 grid', '5x5 grid', '6x6 grid', '7x7 grid', '8x8 grid']), 'grid size templates listed: ' + opts);
+  for (const g of ['3x3', '5x3', '5x5', '6x6', '7x7', '8x8']) {
+    await page.selectOption('#templatePick', { label: g + ' grid' }); await page.waitForTimeout(250);
+    const t = await page.evaluate(() => { LayGenD.sweep(); const L = LayGenD.computeLayout(), [c, r] = LayGenD.config.grid.type.split('x').map(Number); return { type: LayGenD.config.grid.type, n: L.cells.length, want: c * r, e: LayGenD.errors(), w: LayGenD.warnings(), f: L.frame }; });
+    check(t.type === g && t.n === t.want, `${g} template gives a ${g} grid (${t.n} cells)`);
+    check(!t.e.length && !t.w.length, `${g} template has no problems: ${t.e} ${t.w}`);
+    check(t.f.x >= 340 && t.f.x + t.f.w <= 1380 && t.f.y + t.f.h <= 879, `${g} grid sits between the side buttons and the mascot, above the ribbon`);
+  }
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);

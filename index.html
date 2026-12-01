@@ -1096,7 +1096,9 @@ const TEMPLATES = [
   { name: "Jackpot bar, 5x3, feature backdrop", cfg: {"grid": {"type": "5x3"}, "logo": {"position": "top-left"}, "jackpots": {"enabled": true}, "featureBackdrop": {"enabled": true}, "mascot": {"enabled": false}, "freeGames": [{"name": "Respins", "spins": 3, "priceMultiplier": 150, "buyable": true}, {"name": "Super Bonus", "spins": 3, "priceMultiplier": 250, "buyable": true}], "rebuyFeature": "Respins"} },
   { name: "7-column variable grid, logo on the right", cfg: {"grid": {"type": "7col-variable"}, "logo": {"position": "right-side"}, "freeGames": [{"name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "d", "buyable": true}]} },
   { name: "Logo banner, multiplier tube, win summary", cfg: {"logo": {"position": "top-center", "bannerAboveGrid": true}, "multiplierTube": {"enabled": true}, "winSummary": {"enabled": true, "rows": [{"count": 10, "amount": 2}, {"count": 8, "amount": 0.8}, {"count": 8, "amount": 2.8}]}, "ribbon": {"secondLine": "8x  PAYS $0.80", "showLobbyAndClose": true}} },
-  { name: "Custom 8x8 grid, logo top-right, euro", cfg: {"logo": {"position": "top-right"}, "grid": {"type": "custom", "cols": 8, "rows": 8}, "currency": {"symbol": "€", "decimals": 0}, "baseBet": 1.5} }
+  { name: "Custom 8x8 grid, logo top-right, euro", cfg: {"logo": {"position": "top-right"}, "grid": {"type": "custom", "cols": 8, "rows": 8}, "currency": {"symbol": "€", "decimals": 0}, "baseBet": 1.5} },
+  // grid size templates (Darshan, 2026-12-01): the default game on each grid; layout scales the grid to fit
+  ...["3x3", "5x3", "5x5", "6x6", "7x7", "8x8"].map(g => ({ group: "Grid size", name: g + " grid", cfg: { grid: { type: g } } }))
 ];
 function buildForm() {
   const F = $("#form"); F.innerHTML = "";
@@ -1107,7 +1109,7 @@ function buildForm() {
   F.appendChild(io);
   const tpl = document.createElement("div"); tpl.className = "pick";
   const tsel = document.createElement("select"); tsel.id = "templatePick"; tsel.setAttribute("aria-label", "Start from a template");
-  tsel.innerHTML = `<option value="">Start from a template…</option>` + TEMPLATES.map((t, i) => `<option value="${i}">${t.name}</option>`).join("");
+  tsel.innerHTML = `<option value="">Start from a template…</option>` + [...new Set(TEMPLATES.map(t => t.group || "Game setups"))].map(gr => `<optgroup label="${gr}">` + TEMPLATES.map((t, i) => (t.group || "Game setups") === gr ? `<option value="${i}">${t.name}</option>` : "").join("") + `</optgroup>`).join("");
   tsel.onchange = () => { const t = TEMPLATES[+tsel.value]; if (!t) return; loadConfig(t.cfg); notice(`Loaded the template "${t.name}". Undo brings back your previous setup.`); };
   tpl.appendChild(tsel); F.appendChild(tpl);
 
@@ -1116,7 +1118,7 @@ function buildForm() {
 
   const g = cfg.grid;
   F.appendChild(fs("Grid", [
-    field("Type", "grid.type", "select", { options: ["5x3", "5x4", "5x5", "6x5", "7col-variable", "custom"], rebuild: true }),
+    field("Type", "grid.type", "select", { options: ["3x3", "5x3", "5x4", "5x5", "6x5", "6x6", "7x7", "8x8", "7col-variable", "custom"], rebuild: true }),
     g.type === "custom" ? field("Columns (3-8)", "grid.cols", "number") : null,
     g.type === "custom" ? field("Rows (3-8)", "grid.rows", "number") : null,
     g.type === "7col-variable" ? field("Rows per reel", "grid.rowsPerReel", "text", { fmt: v => v.join(", "), parse: numList }) : null,
@@ -1209,7 +1211,7 @@ function normalise(c) {
   const notes = [];
   c.grid.cols = clamp(c.grid.cols, 3, 8, 6) | 0; c.grid.rows = clamp(c.grid.rows, 3, 8, 5) | 0;
   c.grid.rowsPerReel = (Array.isArray(c.grid.rowsPerReel) ? c.grid.rowsPerReel : []).slice(0, 7).map(v => clamp(v, 1, 12, 4) | 0);
-  if (!["5x3", "5x4", "5x5", "6x5", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
+  if (!["3x3", "5x3", "5x4", "5x5", "6x5", "6x6", "7x7", "8x8", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
   c.symbols.high = clamp(c.symbols.high, 0, 8, 4) | 0; c.symbols.low = clamp(c.symbols.low, 0, 8, 6) | 0;
   c.currency.decimals = clamp(c.currency.decimals, 0, 4, 2) | 0;
   c.export.jpgQuality = clamp(c.export.jpgQuality, 0.1, 1, 0.92);
