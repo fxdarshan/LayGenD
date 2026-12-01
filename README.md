@@ -24,6 +24,7 @@ Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked 
 ## Files
 
 - [architecture.md](architecture.md): how the tool is built, decisions and open questions.
+- [implementation-plan.md](implementation-plan.md): phase-wise plan and status.
 - [problemstatement.md](problemstatement.md): full problem statement, layout rules, screens, inputs and acceptance criteria.
 - `index.html`: the whole tool (single file).
 - `tests/render-check.js`: automated render checks.

@@ -1,0 +1,264 @@
+# LayGenD: Implementation Plan
+
+Status: draft for review
+Owner: Darshan
+Date: 2026-12-01
+Sources: [problemstatement.md](problemstatement.md) (PS), [architecture.md](architecture.md) (ARCH)
+
+This plan breaks LayGenD into phases. Each phase lists its goal, tasks, files touched, what "done" means (with the acceptance criteria it covers), and its status. Phases 1 to 6 are already built on branch `claude/project-thread-hib1po` (pull request #1). Phases 7 onward are not started.
+
+Status key: **Done** = built and checked. **Partly done** = built, with listed gaps. **Not started**. **Blocked** = waiting on a decision from Darshan.
+
+---
+
+## Overview
+
+| Phase | Name | Status | Depends on |
+|---|---|---|---|
+| 0 | Requirements and design documents | Done | none |
+| 1 | Foundation: config, formatting, seeded random | Done | 0 |
+| 2 | Layout engine | Partly done | 1 |
+| 3 | Grey wireframe renderer | Done | 2 |
+| 4 | Screen catalogue (screens 01 to 09) | Done | 3 |
+| 5 | Editor UI: form, JSON, preview, warnings | Done | 4 |
+| 6 | Export: PNG, JPG, ZIP | Done | 4 |
+| 7 | Automated checks for every acceptance criterion | Partly done | 4 to 6 |
+| 8 | Code structure clean-up to match ARCH section 4 | Not started | 7 |
+| 9 | Manual editing and drag and drop (ARCH 17) | Blocked: 8 questions | 8 |
+| 10 | Cross-browser check, merge, GitHub Pages | Not started | 7 (9 if it ships in v1) |
+| 11 | Later (not v1) | Not planned | 10 |
+
+---
+
+## Phase 0: Requirements and design documents (Done)
+
+**Goal:** agree what is built and how, before code.
+
+| Task | File | Status |
+|---|---|---|
+| Problem statement with layout rules, screens, inputs, acceptance criteria | `problemstatement.md` | Done, approved |
+| Layout reference screenshots | `references/` | Done |
+| Architecture, with Darshan's decisions (ARCH 2) and resolutions (ARCH 16) | `architecture.md` | Done |
+| Manual editing design (ARCH 17) | `architecture.md` | Written, 8 questions open |
+| This plan | `implementation-plan.md` | This document |
+
+---
+
+## Phase 1: Foundation (Done)
+
+**Goal:** the data the whole tool runs on.
+
+| Task | ARCH | Status |
+|---|---|---|
+| Constants: canvas 2500 x 999, safe area x 361 to 2138, ribbon box 0, 879, 1777, 120 | 6.1 | Done |
+| Default config (PS 9 with the ARCH 5.1 changes: no `theme`, `bigWins[].multiplier`, `introExtraLine`, `outroWin`, `featureBackdrop`, `rowsFromSeed`) | 5.1 | Done |
+| Deep merge of imported JSON over defaults; unknown keys kept | 5.1 | Done |
+| Clamping: grid 3 to 8, symbols 0 to 8, reel heights 1 to 12, decimals 0 to 4 | 5.1 | Done (clamped where used, see phase 8) |
+| Derived facts: `buyables`, `N`, `price`, `betCost`, `bigWinAmount`, `rebuyTarget` | 5.2 | Done |
+| Money format (symbol, decimals, fixed en-US grouping) and slug | 3, 12 | Done |
+| Seeded random (mulberry32), separate stream for 7-col reel heights | 12 | Done |
+
+**Done when:** a config loads, missing fields take defaults, prices equal `priceMultiplier x baseBet` (AC 5).
+
+---
+
+## Phase 2: Layout engine (Partly done)
+
+**Goal:** every box computed from config, in safe area coordinates, with no drawing.
+
+| Task | ARCH | Status |
+|---|---|---|
+| Zones: left panel, right panel, grid area, logo (4 positions), mascot (off when logo right side) | 6.1 | Done |
+| Grid area adjustments: banner, jackpot bar, multiplier tube | 6.2 | Done |
+| Grid sizing: square cells for fixed grids, equal split per reel for 7-col variable, centred frame | 6.3 | Done |
+| Left panel stack with buy rule (1 / 2 stacked / 3+ N OPTIONS), Re-buy, bet groups, win summary, free game panel, scale to fit | 6.4 | Done, but the stack positions are computed inside the drawing code |
+| 4-button limit as a blocking error (win summary not counted) | 6.4, 11 | Done |
+| Safe area guard: any box outside raises an error | 11 | Done for zone boxes; not yet for left panel items and modals |
+| Ribbon positions | 6.5 | Done (inside drawing code) |
+| Modal sizing and centring with 40 px margin check | 6.6 | Done |
+
+**Gaps (moved to phase 8):** left panel item boxes, ribbon item boxes and modal boxes must come out of the layout engine as data, so tests and the drag and drop editor (phase 9) can use them.
+
+**Done when:** all four logo positions work and right side removes the mascot (AC 6); every grid type lays out (AC 7); no box leaves the safe area (AC 2).
+
+---
+
+## Phase 3: Grey wireframe renderer (Done)
+
+**Goal:** draw the boxes as grey placeholders.
+
+| Task | ARCH | Status |
+|---|---|---|
+| Grey style tokens (bg gradient, frame, panel, symbol shades, line, text, dim) | 7.2 | Done |
+| Primitives: rounded box, flat plate, round button, shrink-to-fit text, word wrap (warn below minimum size) | 7.3 | Done |
+| Components: background, grid and symbols (dashed border for specials), logo, mascot silhouette, left panel items, jackpot bar, backdrop, tube, win summary, ribbon, Lobby / Close | 7.1 | Done |
+| Draw order and dim layer at 60 percent black | 7.1 | Done |
+| Safe area overlay (preview only unless ticked for export) | 7.1 | Done |
+| System fonts | 3 | Done |
+
+**Done when:** all art is generated placeholder art (AC 9), every element is labelled.
+
+---
+
+## Phase 4: Screen catalogue (Done)
+
+**Goal:** the full set of screens in Darshan's flow.
+
+| # | Screen | Rule | Status |
+|---|---|---|---|
+| 01 | Base game | always | Done |
+| 02 | Buy Feature popup | N >= 3 | Done |
+| 03 | Confirm Buy | N = 1 or 2: one per side button (price plate, X / check, Total Bet in ribbon). N >= 3: one image, first feature (modal with back, X, card, CANCEL / YES) | Done |
+| 04 | Free game intro | per free game; "PRESS ANYWHERE TO CONTINUE" small | Done |
+| 05 | Free game in play | per free game; "FREE SPINS 1 / n", "TOTAL WIN $0.00", ribbon "FREE SPINS" | Done |
+| 06 | Free game outro | per free game; `outroWin`; press anywhere small | Done |
+| 07 | Re-buy state | N >= 1 | Done |
+| 08 | Bet group popup | per bet group; ribbon "PLACE YOUR BETS!" | Done |
+| 09 | Big win | per tier, max 5; amount = multiplier x bet | Done |
+
+File names: `{game-slug}_{nn}_{screen}[_{item}].{png|jpg}`.
+
+**Done when:** a typical config produces the screens above (AC 8); 2 buyable features give two stacked priced buttons and no popup screen, 3+ give one button and a popup with N cards, Re-buy price equals the buy price (AC 4).
+
+---
+
+## Phase 5: Editor UI (Done)
+
+| Task | ARCH | Status |
+|---|---|---|
+| Form groups: Game, Grid, Logo and mascot, Free games (list), Bet groups (list with options), Optional elements, Big wins (max 5), Ribbon, Export | 9 | Done |
+| Raw JSON editor with Apply; Import / Export / Reset | 9 | Done |
+| Screen tabs, scaled preview, overlay toggle, Reshuffle | 9 | Done |
+| Warnings and errors panel over all screens; export disabled on error | 9, 11 | Done |
+| Narrow screen layout (form above preview) | 9 | Done |
+
+---
+
+## Phase 6: Export (Done)
+
+| Task | ARCH | Status |
+|---|---|---|
+| Offscreen 2500 x 999 render per screen | 10 | Done |
+| PNG and JPG (quality from config) | 10 | Done |
+| In-house ZIP (stored) with all screens and the config JSON | 10 | Done |
+| Download via object URL | 10 | Done |
+
+**Done when:** every exported image is exactly 2500 x 999 (AC 1).
+
+---
+
+## Phase 7: Automated checks (Partly done)
+
+**Goal:** one automated check for every acceptance criterion that a script can test. Script: `tests/render-check.js` (Playwright, Chromium).
+
+| Check | AC | Status |
+|---|---|---|
+| Every screen is 2500 x 999 for 6 configs (all grid types, 4 logo positions, 1 / 2 / 4 buy features, jackpot, tube, win summary) | 1 | Done |
+| Same seed twice gives identical images | 7 | Done |
+| Button limit error only where expected; no page errors | ARCH 6.4 | Done |
+| All layout boxes of every screen inside the safe area | 2 | To do (needs phase 8 boxes) |
+| Ribbon pixels identical across base scene screens | 3 | To do |
+| Buy rule: 2 stacked buttons and no popup; N OPTIONS button and N cards; Re-buy price | 4 | To do |
+| Price text equals `priceMultiplier x baseBet` | 5 | To do |
+| Right side logo has no mascot | 6 | To do |
+| Screen list for the typical config | 8 | To do |
+| Export JSON, re-import, identical images | 10 | To do |
+| JPG export size and type | 1 | To do |
+
+**Done when:** every row is Done and `node tests/render-check.js` passes.
+
+---
+
+## Phase 8: Code structure clean-up (Not started)
+
+**Goal:** match ARCH section 4 exactly, so drag and drop can be added safely.
+
+| Task | Detail |
+|---|---|
+| Move all positions into the layout engine | Left panel item boxes, ribbon item boxes, modal and card boxes become layout output; draw functions only read them |
+| Stable element ids | Every box gets an id (`logo`, `mascot`, `grid`, `jackpot`, `backdrop`, `tube`, `leftPanel`, `winSummary`, `lobbyClose`, `ribbon.*`, `modal`), needed for ARCH 17 |
+| Central normalising | One `normalise(cfg)` step for all clamps instead of clamping where values are used |
+| Safe area guard covers every box | Including left panel items and modals |
+| Expose boxes to tests | `LayGenD.layout(screenId)` returns all boxes |
+| No visual change | Images before and after are compared pixel for pixel |
+
+**Done when:** phase 7 checks pass and images are unchanged.
+
+---
+
+## Phase 9: Manual editing and drag and drop (Blocked)
+
+**Goal:** Darshan can change anything and move or resize elements by hand (ARCH 17).
+
+**Blocked on Darshan's answers to ARCH 17.8.** Until answered, the plan uses the proposed defaults below (marked *pending*):
+
+| # | Question | Default used in this plan (*pending*) |
+|---|---|---|
+| Q1 | Edit applies to all screens or one | All screens |
+| Q2 | Left panel: whole stack or each button | Whole stack |
+| Q3 | Ribbon: fixed or draggable | Fixed |
+| Q4 | Snapping and stop at safe area edge | Yes, Alt turns snapping off |
+| Q5 | Popups and overlays editable | Base layout only |
+| Q6 | Text editable in inspector | Position, size, visibility, plus existing form text |
+| Q7 | Undo / redo | Yes, 50 steps |
+| Q8 | Overlaps | Allowed with a warning |
+
+Steps (each one shippable on its own):
+
+| Step | Task | Detail |
+|---|---|---|
+| 9.1 | Overrides in the data model | `layoutOverrides` in the config: per element `{x, y, w, h, visible}`; applied after the layout engine; clamped to the safe area on load; saved in Export JSON |
+| 9.2 | Hit testing | Mouse position → canvas coordinates using the preview scale; topmost editable element under the pointer |
+| 9.3 | Selection | Click to select; highlight outline and 8 handles drawn on the preview only (never in exports) |
+| 9.4 | Move | Drag; arrow keys 1 px, Shift + arrow 10 px |
+| 9.5 | Resize | Handles; Shift keeps aspect ratio; grid cells re-fit to the new frame |
+| 9.6 | Snapping and limits | Snap within 8 px to safe area edges and centre lines and to other elements; guide lines; stop at safe area edge; Alt to drag freely |
+| 9.7 | Inspector panel | X, Y, W, H fields linked to dragging; Visible on/off; Reset element; Reset all |
+| 9.8 | Undo / redo | Ctrl+Z, Ctrl+Shift+Z; 50 steps; one step per drag, not per mouse move |
+| 9.9 | Validation | Overlap warnings; 4-button limit and other rules still apply |
+| 9.10 | Checks | Overrides survive export and re-import with identical images; no override can leave the safe area; editor outlines never appear in exports |
+
+**Done when:** every editable element can be moved (and resized where allowed), the inspector shows and edits its box, edits apply as chosen in Q1, and the phase 9.10 checks pass. If Darshan changes any default, the steps above change to match before building.
+
+---
+
+## Phase 10: Release (Not started)
+
+| Task | Detail |
+|---|---|
+| Cross-browser check | Open `index.html` from disk and from Pages in Chrome, Edge, Firefox, Safari; download one PNG, one JPG and the ZIP in each (AC 11) |
+| Update README | Usage, screens, editing, checks |
+| Merge pull request #1 to `main` | Darshan merges |
+| Turn on GitHub Pages | Serve `main` from the repository root; link `https://fxdarshan.github.io/LayGenD/` (ARCH 14) |
+| Smoke test the Pages link | Load, render all screens, download ZIP |
+
+**Done when:** the Pages link works in all four browsers.
+
+---
+
+## Phase 11: Later (not v1)
+
+From PS 13 and ARCH; not planned until Darshan asks:
+
+- Upload real art (logo, mascot, symbols, background) to replace placeholders.
+- Portrait / mobile layout.
+- Colour themes (dropped for v1, ARCH 16 Q1).
+- Repository visibility and the third-party screenshots in `references/` (Darshan's decision, untouched).
+
+---
+
+## Acceptance criteria map
+
+| AC (PS 11) | Phase where built | Phase where checked |
+|---|---|---|
+| 1 Exact 2500 x 999 PNG / JPG | 6 | 7 |
+| 2 Nothing crosses the safe area | 2, 8 | 7 |
+| 3 Ribbon identical, dimmed under popups | 3 | 7 |
+| 4 Buy feature rule and Re-buy | 2, 4 | 7 |
+| 5 Prices = multiplier x bet | 1 | 7 |
+| 6 Four logo positions, right side removes mascot | 2 | 7 |
+| 7 All grid types, deterministic | 2, 3 | 7 |
+| 8 Full screen set | 4 | 7 |
+| 9 Placeholder art only | 3 | 7 (review) |
+| 10 JSON round trip gives identical images | 5, 9.1 | 7, 9.10 |
+| 11 Chrome, Edge, Firefox, Safari | all | 10 |
