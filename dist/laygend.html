@@ -85,6 +85,14 @@
   .badge .n.e { background:var(--err); color:#1a0000; }
   .badge .n.w { background:var(--warn); color:#221400; }
   .badge .n.ok { background:#2f9e44; color:#fff; }
+  dialog#exportDlg { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:18px 22px; width:min(640px, 94vw); }
+  dialog#exportDlg::backdrop { background:rgba(0,0,0,.6); }
+  #expList { max-height:46vh; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:4px 8px; margin:8px 0; }
+  #expList label { justify-content:flex-start; gap:8px; color:var(--text); margin:3px 0; }
+  #expList label input { width:auto; }
+  #expList code { color:var(--muted); font-size:11px; margin-left:auto; }
+  #exportDlg .row label { margin:0; color:var(--text); gap:6px; }
+  #exportDlg .row select, #exportDlg .row input[type=number] { width:auto; }
   dialog#help { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:18px 22px; max-width:560px; }
   dialog#help::backdrop { background:rgba(0,0,0,.6); }
   dialog#help table { border-collapse:collapse; width:100%; }
@@ -111,7 +119,7 @@
   <span class="group">
     <button id="btnReshuffle" title="New random symbols, same layout">⟳ Reshuffle</button>
     <button id="btnDownload" class="primary" title="Save the screen you are looking at">⤓ Download screen</button>
-    <button id="btnZip" class="primary" title="Save every screen as one ZIP">⤓ Download all (ZIP)</button>
+    <button id="btnZip" class="primary" title="Choose screens, format and options, then save as one ZIP">⤓ Download screens…</button>
   </span>
 </header>
 <main>
@@ -155,6 +163,18 @@
     <details id="problems" open><summary id="probSummary">Problems</summary><div id="warnings"></div></details>
   </section>
 </main>
+<dialog id="exportDlg" aria-label="Download screens">
+  <h3 style="margin-top:0">Download screens</h3>
+  <div class="row" style="align-items:center">
+    <label>Format <select id="expFormat"><option value="png">PNG</option><option value="jpg">JPG</option></select></label>
+    <label>JPG quality <input type="number" id="expQuality" min="0.1" max="1" step="0.01"></label>
+    <label><input type="checkbox" id="expSafe"> Show safe area outline</label>
+  </div>
+  <div class="row" style="margin-top:8px"><button id="expAll" type="button">Select all</button><button id="expNone" type="button">Select none</button><span id="expCount" class="hint" style="align-self:center"></span></div>
+  <div id="expList"></div>
+  <p class="hint">Saved as one ZIP with the config JSON inside, so the mockup can be re-imported exactly.</p>
+  <div class="row" style="justify-content:flex-end"><button id="expCancel" type="button">Cancel</button><button id="expGo" type="button" class="primary">Download</button></div>
+</dialog>
 <dialog id="help" aria-label="Keyboard shortcuts">
   <h3 style="margin-top:0">Keyboard shortcuts</h3>
   <table>
@@ -168,6 +188,8 @@
     <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> or <kbd>Ctrl</kbd> + <kbd>Y</kbd></td><td>Redo</td></tr>
     <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Previous / next screen</td></tr>
     <tr><td><kbd>Ctrl</kbd> + wheel</td><td>Zoom the canvas</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>Download the current screen</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></td><td>Open the download dialog (choose screens)</td></tr>
     <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
   </table>
   <p class="hint">On a Mac use <kbd>⌘</kbd> for <kbd>Ctrl</kbd> and <kbd>⌥</kbd> for <kbd>Alt</kbd>.</p>
@@ -981,9 +1003,9 @@ function makeZip(files) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cSize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
 }
-async function downloadAll() {
-  const files = [];
-  for (const s of screens()) files.push({ name: fileName(s), data: new Uint8Array(await (await renderToBlob(s)).arrayBuffer()) });
+async function downloadAll(only) {
+  const files = [], list = screens().filter(s => !only || only.includes(s.id));
+  for (const s of list) files.push({ name: fileName(s), data: new Uint8Array(await (await renderToBlob(s)).arrayBuffer()) });
   files.push({ name: slug(cfg.gameName) + "_config.json", data: new TextEncoder().encode(JSON.stringify(cfg, null, 2)) });
   saveBlob(makeZip(files), slug(cfg.gameName) + "_mockups.zip");
 }
@@ -1187,6 +1209,7 @@ function onChange(rebuildForm) {
   if (rebuildForm) { buildForm(); checkpoint(); }
   else { const ta = $("#json"); if (ta && document.activeElement !== ta) ta.value = JSON.stringify(cfg, null, 2); }
   cancelAnimationFrame(raf); raf = requestAnimationFrame(refresh);
+  autosave();
 }
 let sweepTimer = 0;
 function refresh() {
@@ -1276,7 +1299,51 @@ $("#zIn").onclick = () => zoomStep(1); $("#zOut").onclick = () => zoomStep(-1);
 $("#stageWrap").addEventListener("wheel", ev => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); zoomStep(ev.deltaY < 0 ? 1 : -1); }, { passive: false });
 $("#btnReshuffle").onclick = () => { cfg.seed = Math.floor(Math.random() * 1e9); onChange(true); };
 $("#btnDownload").onclick = async () => { const s = screens().find(s => s.id === currentScreen); saveBlob(await renderToBlob(s), fileName(s)); };
-$("#btnZip").onclick = downloadAll;
+$("#btnZip").onclick = openExport;
+/* Export dialog (ux-improvements 10): choose screens, format and the safe area option. */
+function openExport() {
+  const list = screens(), box = $("#expList"); box.innerHTML = "";
+  list.forEach(s => {
+    const l = document.createElement("label"), c = document.createElement("input"); c.type = "checkbox"; c.checked = true; c.value = s.id; c.onchange = expCount;
+    const name = document.createElement("span"); name.textContent = s.label;
+    const f = document.createElement("code"); f.className = "fname"; f.dataset.id = s.id;
+    l.append(c, name, f); box.appendChild(l);
+  });
+  $("#expFormat").value = cfg.export.format === "jpg" ? "jpg" : "png"; $("#expQuality").value = cfg.export.jpgQuality; $("#expSafe").checked = !!cfg.export.showSafeArea;
+  expCount(); $("#exportDlg").showModal();
+}
+function expCount() {
+  const fmt = $("#expFormat").value, n = [...document.querySelectorAll("#expList input:checked")].length;
+  $("#expQuality").disabled = fmt !== "jpg";
+  document.querySelectorAll("#expList code.fname").forEach(c => { const s = screens().find(s => s.id === c.dataset.id); if (s) c.textContent = fileName(s).replace(/\.(png|jpg)$/, "." + fmt); });
+  $("#expCount").textContent = `${n} of ${screens().length} screens selected`;
+  $("#expGo").disabled = !n || errors.size > 0; $("#expGo").textContent = n === 1 ? "Download 1 screen" : `Download ${n} screens`;
+}
+["#expFormat", "#expQuality", "#expSafe"].forEach(id => $(id).addEventListener("change", expCount));
+$("#expAll").onclick = () => { document.querySelectorAll("#expList input").forEach(c => c.checked = true); expCount(); };
+$("#expNone").onclick = () => { document.querySelectorAll("#expList input").forEach(c => c.checked = false); expCount(); };
+$("#expCancel").onclick = () => $("#exportDlg").close();
+$("#expGo").onclick = async () => {
+  cfg.export.format = $("#expFormat").value; cfg.export.jpgQuality = +$("#expQuality").value || 0.92; cfg.export.showSafeArea = $("#expSafe").checked;
+  normalise(cfg); checkpoint(); onChange(true);
+  const ids = [...document.querySelectorAll("#expList input:checked")].map(c => c.value);
+  $("#exportDlg").close();
+  if (ids.length === 1) { const s = screens().find(s => s.id === ids[0]); saveBlob(await renderToBlob(s), fileName(s)); }
+  else downloadAll(ids);
+};
+/* Autosave (ux-improvements 9): the setup is kept in this viewer's own browser only. */
+const AUTOSAVE_KEY = "laygend.autosave.v1";
+let autosaveTimer = 0;
+function autosave() { clearTimeout(autosaveTimer); autosaveTimer = setTimeout(() => { try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(cfg)); } catch (e) { /* storage unavailable: nothing to do */ } }, 400); }
+function restoreAutosave() {
+  let saved = null;
+  try { saved = localStorage.getItem(AUTOSAVE_KEY); } catch (e) { return; }
+  if (!saved) return;
+  try { cfg = normalise(deepMerge(DEFAULT_CONFIG, JSON.parse(saved))); } catch (e) { return; }
+  const n = $("#notice"); n.hidden = false; n.className = ""; n.textContent = "Restored your last setup from this browser. ";
+  const fresh = btn("Start fresh", () => { try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {} loadConfig(DEFAULT_CONFIG); n.hidden = true; });
+  n.appendChild(fresh);
+}
 
 // expose for automated checks
 /* =========================================================================
@@ -1468,6 +1535,7 @@ document.addEventListener("keydown", ev => {
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" && !typing) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y" && !typing) { ev.preventDefault(); redo(); return; }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); if (ev.shiftKey) openExport(); else if (!$("#btnDownload").disabled) $("#btnDownload").click(); return; }
   if (!typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
     if (ev.key === "?") { ev.preventDefault(); $("#help").showModal(); return; }
     if (ev.key === "[") { goScreen(-1); return; }
@@ -1549,5 +1617,5 @@ function sceneBoxes(key) {
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
 window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
-buildForm(); refresh(); checkpoint();
+restoreAutosave(); buildForm(); refresh(); checkpoint();
 </script>

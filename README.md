@@ -10,7 +10,8 @@ Browser tool that generates static slot game mockup images (2500 x 999 px, safe 
 To update the team link after changing `index.html`: run `python3 tools/build-artifact.py` and republish `dist/laygend.html` to the same artifact.
 
 - Left: config form in collapsible sections (one open at a time; free games, bet groups and big win tiers are picked from a dropdown), plus Import / Export JSON and a raw JSON editor.
-- Right: screen tabs, live preview (safe area overlay toggle), "Download this screen" and "Download all screens (ZIP)".
+- Top bar: Problems badge, Shortcuts (?), Undo / Redo, Reshuffle, "Download screen" and "Download screens…" (pick screens, format and options; saved as one ZIP).
+- Right: screen thumbnails, live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
 
 ## What it produces
 

@@ -219,6 +219,23 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   await page.keyboard.press('['); await settle();
   check(await page.evaluate(f => document.querySelector('#tabs .thumb.active').dataset.id === f, first), '[ goes back');
 
+  // 17. export dialog and autosave (ux-improvements 9, 10)
+  await page.click('#btnZip'); await settle();
+  check(await page.evaluate(() => document.querySelector('#exportDlg').open), 'Download screens opens the export dialog');
+  const nList = await page.locator('#expList input').count();
+  check(nList === await page.evaluate(() => LayGenD.screens().length), 'export dialog lists every screen');
+  await page.click('#expNone'); await settle();
+  check(await page.evaluate(() => document.querySelector('#expGo').disabled), 'nothing selected: Download disabled');
+  await page.locator('#expList input').first().check(); await page.selectOption('#expFormat', 'jpg'); await settle();
+  check(await page.evaluate(() => document.querySelector('#expGo').textContent === 'Download 1 screen' && document.querySelector('#expList code.fname').textContent.endsWith('.jpg')), 'count and file name preview follow the choices');
+  await page.click('#expCancel'); await settle();
+  check(!(await page.evaluate(() => document.querySelector('#exportDlg').open)), 'Cancel closes the dialog');
+  await page.evaluate(() => { LayGenD.loadConfig({ gameName: 'Autosave Test' }); }); await page.waitForTimeout(700);
+  await page.reload(); await settle(); await page.waitForTimeout(300);
+  check(await page.evaluate(() => LayGenD.config.gameName) === 'Autosave Test', 'autosave restores the last setup after a reload');
+  await page.locator('#notice button', { hasText: 'Start fresh' }).click(); await settle();
+  check(await page.evaluate(() => LayGenD.config.gameName) === 'Game Logo', 'Start fresh returns to the defaults');
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);

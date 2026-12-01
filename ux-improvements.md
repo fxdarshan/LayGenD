@@ -14,5 +14,7 @@ They are built one release at a time, and each release is reported in the thread
 | 6 | Problems panel | Warnings and errors fold into a badge with a count. Clicking one jumps to its screen | C | Done |
 | 7 | Quick-start templates | One click loads a typical setup: default, 4 buy options, jackpot 5x3, 7-column variable, banner + tube + win summary, custom 8x8. Undo brings the previous setup back | C | Done |
 | 8 | Shortcuts help | Press ? or the Shortcuts button to see every keyboard shortcut. New keys: [ and ] for the previous and next screen | C | Done |
-| 9 | Autosave | The current setup is kept in the viewer's own browser and restored when the page is reopened. It is per viewer and not shared | D | Planned |
-| 10 | Export dialog | Pick which screens to save, the format and the safe area option, with a preview of the file names | D | Planned |
+| 9 | Autosave | The current setup is kept in the viewer's own browser and restored when the page is reopened, with a "Start fresh" button. It is per viewer and not shared | D | Done |
+| 10 | Export dialog | "Download screens…" opens a dialog to pick which screens to save, the format, the JPG quality and the safe area outline, with a preview of every file name. Ctrl+S saves the current screen, Ctrl+Shift+S opens the dialog | D | Done |
+
+All 10 improvements are done (2026-12-01). They are covered by `tests/editor-check.js` sections 14 to 17.

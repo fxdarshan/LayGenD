@@ -666,4 +666,5 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 | Text overflowed a resized popup; all text should auto adjust | 17: popup parts move and scale with a resized popup; every text drawer fits both width and height of its box (down to 6 px with a warning); bet controls scale as a whole. See edge-cases.md 13 |
 | Fix all edge case gaps | 11: duplicate free game, tier or bet group names are an error; numbers clamped (spins >= 1, money >= 0) with warnings for 0; empty bet group warning; file names keep letters of any script; cut-down imports warn. See edge-cases.md |
 | Snapping to edge, mid, top, bottom; centre when nothing to snap | 17: snap lines from the safe area, play area, container and other elements; the container centre pulls hardest; Centre buttons and C / V keys. See ux-improvements.md |
+| More user friendly, functionally and visually | 9: top bar, screen thumbnails, zoom, problems panel, templates, shortcuts help, autosave (per browser), export dialog. See ux-improvements.md |
 | Mascot ran into the spin button | 6: mascot box height 740 (ends at y 800, above the spin button top at y 817) |
