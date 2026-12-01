@@ -1,0 +1,197 @@
+# LayGenD edge cases and corner scenarios
+
+This file lists the edge cases and corner scenarios for LayGenD, and what the tool does in each one. It was written 2026-12-01 against the current `index.html`.
+
+Every row was checked in one of three ways:
+- the code paths listed below
+- the automated checks (`tests/render-check.js`, `tests/editor-check.js`)
+- a one-off probe run in Chromium on the same day
+
+**Status key**
+
+| Status | Meaning |
+|---|---|
+| Tested | Handled, and an automated check covers it |
+| Handled | The tool handles it on purpose (a clamp, fallback, warning or error), but no automated check covers it yet |
+| Gap | The tool does something unhelpful or silent. Listed for a decision. Nothing has been changed |
+| Manual | Can only be checked by a person, for example in another browser |
+
+Message types: **Warning** is shown under the preview, and export still works. **Error** is shown in red, and export is blocked until it is fixed.
+
+---
+
+## 1. Canvas and safe area
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 1.1 | Every screen and export size | Always 2500 x 999. The safe area is 1777 x 999, centred (x 361 to 2138) | Tested |
+| 1.2 | Any element box leaves the safe area | Error: "… is outside the safe area on …" | Tested |
+| 1.3 | Dragging, resizing, arrow keys or typing X/Y/W/H pushes an element past the edge | The box is clamped to the safe area, so an edit can never leave it | Tested |
+| 1.4 | The total bet control (Confirm Buy) is dragged | Clamped to the ribbon, not to the whole safe area | Handled |
+| 1.5 | Exported image has no visible safe area | The bleed bands are always drawn darker, with a thin edge line. "Show safe area in export" adds the cyan outline and label | Handled |
+| 1.6 | The cyan safe area overlay is shown in the preview | Preview only. Exports leave it out unless the Export option is on | Tested (exports match the plain render) |
+| 1.7 | A popup is bigger than the 40 px safe area margin | Warning: "A popup is larger than the safe area margin allows." | Tested (no default config triggers it) |
+
+## 2. Buy feature rule and left panel buttons
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 2.1 | 1 buyable free game | One priced buy button | Tested |
+| 2.2 | Exactly 2 buyable free games | Two priced buttons stacked vertically. No Buy Feature popup. One Confirm Buy image per button | Tested |
+| 2.3 | 3 or more buyable | One "BUY FEATURE / N OPTIONS" button, a Buy Feature popup with N cards, and exactly one Confirm Buy image (first buyable feature) | Tested (4 features) |
+| 2.4 | 5 to 10 buyable | The popup uses 2 card rows. Up to 10 cards still fit inside the margin | Handled (probe: 9 cards, no warning) |
+| 2.5 | 11 or more buyable | Cards get wider than the margin and the popup-size warning fires | Handled (warning) |
+| 2.6 | Free games exist but none is buyable | No buy button, no popup, no Confirm Buy and no Re-buy screen. Intro, in-play and outro are still made for each free game | Handled (probe) |
+| 2.7 | No free games at all | No buy screens, no free game screens and no Re-buy | Handled (probe: 7 screens) |
+| 2.8 | No free games, no bet groups and no big wins | Only the base game screen. The left panel is empty | Handled (probe: 1 screen) |
+| 2.9 | More than 4 left buttons (buy + Re-buy + bet groups), worst case in the Re-buy state | Error: "Left panel has N buttons …; the maximum is 4." Export is blocked | Tested |
+| 2.10 | Exactly 4 buttons | Fit above the ribbon. The gap shrinks to 16 and buttons scale to about 83 percent, keeping their shape, with no warning | Handled |
+| 2.11 | Left stack has to scale below 70 percent (for example 4 buttons + win summary) | Warning: "Left panel buttons scaled to N% to fit above the ribbon." | Handled |
+| 2.12 | The win summary is on | Not counted as a button toward the limit of 4 | Handled |
+| 2.13 | The Re-buy feature names a free game that is not buyable, or was renamed or removed | Falls back to the first buyable feature | Handled |
+| 2.14 | A bet group has 1 option | Reads "1 OPTION" (singular) | Handled |
+| 2.15 | A bet group has 0 options (all removed) | The button reads "0 OPTIONS" and the popup has no cards. No warning | Gap |
+| 2.16 | No bet groups | No bet button and no bet popup screen | Handled (probe) |
+| 2.17 | One buy button is moved | The other left buttons stay where they are and do not jump | Tested |
+
+## 3. Free games
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 3.1 | Very long free game name | The button title wraps to 3 lines and shrinks. Card and overlay titles wrap to 2 lines. A warning fires only if it still does not fit at the minimum size. The file name gets very long | Handled (probe: no warning for a 52-character name) |
+| 3.2 | Two free games with the same name | Their screens get the same key and file name, so in the ZIP one image overwrites the other, and "This screen only" edits are shared. No warning | **Gap** |
+| 3.3 | Spins = 0 or negative | Shows "YOU HAVE WON 0 FREE SPINS" and "1 / 0". No clamp, no warning | **Gap** |
+| 3.4 | Price × bet = 0 or negative | The price shows $0.00 or a negative amount. No warning | **Gap** |
+| 3.5 | Multiplier meter switched off for a free game | The meter disappears from that free game's in-play screen only | Handled |
+| 3.6 | Meter value empty, 0 or not a number | Clamped to at least 1 (default 2) | Handled |
+| 3.7 | Old config with no meter fields | The meter is switched on with value 2 | Handled |
+| 3.8 | Free game in-play screen | All buy, Re-buy and bet buttons are hidden. Only the meter and the "FREE SPINS 1 / n, TOTAL WIN" panel show | Handled |
+
+## 4. Big wins
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 4.1 | Default tiers | NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x. The multipliers are proposed and waiting for Darshan's OK | Tested (screen list) |
+| 4.2 | More than 5 tiers in imported JSON | Cut to the first 5 without a message | Handled (probe) |
+| 4.3 | All tiers removed | No big win screens | Handled (probe) |
+| 4.4 | Two tiers with the same name | Duplicate screen key and file name, as in 3.2 | **Gap** |
+| 4.5 | Longest default name (SUPER SENSATIONAL) | Fits on one line | Handled (checked by eye) |
+| 4.6 | Multiplier 0, negative or not a number | Shows $0.00 or a negative amount | **Gap** |
+| 4.7 | Add tier when 5 already exist | The Add button is hidden | Handled |
+
+## 5. Money, credit and bet
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 5.1 | Prices are features × base bet, in money format | For example $200.00, $1,000.00 and €375 | Tested |
+| 5.2 | Decimals outside 0 to 4 | Clamped to 0 to 4 | Handled (probe: 9 → 4) |
+| 5.3 | Empty currency symbol | Numbers show with no symbol | Handled |
+| 5.4 | Credit negative, base bet 0 or negative | Shown as typed ($-5.00, $0.00), and every price and big win becomes $0.00. No warning | **Gap** |
+| 5.5 | Very large values (bet 1,000,000 × 99,999) | The text shrinks to fit. A warning fires if it still overflows | Handled |
+| 5.6 | Editing credit and bet | Click the bottom ribbon and use the Credit and Base bet fields (the Game panel was removed) | Tested |
+
+## 6. Game name and file names
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 6.1 | Game name edited | Click the logo; the inspector shows the Game name field | Tested |
+| 6.2 | Empty game name | The logo is empty and file names start with `game_` | Handled |
+| 6.3 | Non-Latin game name (for example Japanese) | The logo shows it, but file names fall back to `game_` because the slug keeps only a to z and 0 to 9 | Gap (minor) |
+| 6.4 | Very long game name | The logo text wraps and shrinks. File names get long | Handled |
+
+## 7. Grid and symbols
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 7.1 | 5x3, 5x4, 6x5, 7-column variable (typed in or from the seed), custom 8x8 | Laid out and checked | Tested |
+| 7.2 | Custom columns or rows outside 3 to 8 | Clamped to 3 to 8 | Handled (probe: 99 x 0 → 8 x 3) |
+| 7.3 | Unknown grid type in JSON | Falls back to 6x5 | Handled (probe) |
+| 7.4 | Rows per reel outside 1 to 12, or more than 7 reels | Clamped to 1 to 12 and cut to 7 reels | Handled |
+| 7.5 | Grid cells smaller than 60 px | Warning: "Grid cells are N px, smaller than the 60 px minimum." | Handled |
+| 7.6 | High or low symbol counts outside 0 to 8 | Clamped | Handled |
+| 7.7 | Same seed | Same images every time | Tested |
+| 7.8 | Reshuffle | New symbols, same layout | Handled |
+
+## 8. Logo, mascot and optional elements
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 8.1 | Logo top-center, top-left, top-right, right-side | Correct boxes. Top-right puts the mascot below the logo. Right-side removes the mascot | Tested |
+| 8.2 | Unknown logo position | Falls back to top-center | Handled |
+| 8.3 | Mascot near the spin button | The mascot box ends at y 800, above the spin button (top at y 817) | Handled |
+| 8.4 | Jackpot tiers over 4, tube values over 5, win summary rows over 3 | Cut to the maximum without a message | Handled |
+| 8.5 | Jackpot bar, backdrop, multiplier tube and win summary on together | All drawn. Overlap is checked only for edited elements (see 9.6) | Tested (banner-tube-summary config) |
+| 8.6 | Feature backdrop | Not essential, so it never triggers overlap warnings | Handled |
+
+## 9. Manual editing (drag and drop)
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 9.1 | Drag, resize (Shift keeps the shape), arrow-key nudge (Shift = 10 px) | Works, and each edit makes one undo step | Tested |
+| 9.2 | Rapid arrow-key presses | Every press counts | Handled |
+| 9.3 | "All screens" vs "This screen only" | Stored in separate layers. A this-screen edit wins and does not affect other screens | Tested |
+| 9.4 | Snapping, and Alt for free movement | Snaps within 8 px to safe area edges and centres and to other elements. Alt turns snapping off | Tested |
+| 9.5 | Hiding an element | Hidden in preview and export. It can be shown again from the inspector | Tested |
+| 9.6 | Edited elements overlap | Warning only, export allowed. Untouched automatic layout is never warned about | Tested |
+| 9.7 | Popup moved | Its cards and buttons move with it. Parts are stored relative to the popup | Tested |
+| 9.8 | Bottom ribbon | Can be selected to edit credit and bet. It can never be moved, resized, hidden or nudged | Tested |
+| 9.9 | Undo past 50 steps | The oldest steps are dropped | Tested |
+| 9.10 | Reset all edits | Needs a second click within 3 seconds | Handled |
+| 9.11 | A saved edit points to an element or screen that no longer exists (renamed feature, removed bet group) | Warning: "Saved edit for … is ignored" | Handled (probe) |
+| 9.12 | Edits after export and re-import of the JSON | Images are identical | Tested |
+| 9.13 | Selection outline or guides in exports | Never drawn | Tested |
+| 9.14 | Editing on a touch screen (phone or tablet) | Pointer events are used, but there is no Alt or Shift, and the handles are small | Manual |
+
+## 10. Config JSON and the form
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 10.1 | Import a file that is not valid JSON | Message: "Could not read that JSON file: …". The current config is kept | Handled |
+| 10.2 | Apply JSON with a syntax error | Message: "The JSON is not valid: …" | Handled |
+| 10.3 | JSON missing fields (older version) | Missing fields are filled from the defaults | Handled |
+| 10.4 | JSON with unknown extra fields | Kept and ignored | Handled |
+| 10.5 | Wrong types (text where a number should be) | Numbers that matter are clamped to defaults. Some text-in-number fields render as typed | Gap (minor) |
+| 10.6 | Form picker after removing the last item of a list | The picker shows no item, with only Add | Handled |
+| 10.7 | Form sections | Only one is open at a time, and it stays open after a change | Handled |
+| 10.8 | Typing a number field empty mid-edit | Ignored until it is a number again | Handled |
+
+## 11. Export and saving
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 11.1 | PNG and JPG, single screen and ZIP of all screens | 2500 x 999, with the right type | Tested |
+| 11.2 | Export while an error is showing | Export buttons are disabled | Handled (the error itself is tested) |
+| 11.3 | Team link: viewer declines the save prompt | Nothing is saved, and no error is shown | Handled |
+| 11.4 | Team link: saving not available (some Android apps) | Message asks them to open the page in a browser on a computer | Handled |
+| 11.5 | Opened as a local file (outside the team link) | Saves as a normal browser download | Handled |
+| 11.6 | Duplicate file names in the ZIP | See 3.2 and 4.4 | **Gap** |
+| 11.7 | JPG quality outside 0.1 to 1 | Clamped | Handled |
+
+## 12. Ribbon
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 12.1 | Ribbon pixels the same on base and Re-buy screens, and under every popup (dimmed) | Same | Tested |
+| 12.2 | Ribbon unchanged by any drag and drop edit | Unchanged | Tested |
+| 12.3 | Long ribbon message | Shrinks to fit. Warning if it still overflows | Handled |
+
+## 13. Browsers and devices
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 13.1 | Chrome (Chromium) | All automated checks run here | Tested |
+| 13.2 | Edge, Firefox, Safari | Not yet checked | Manual (Darshan / team) |
+| 13.3 | Small laptop screen | The form scrolls, and the preview scales to fit | Manual |
+| 13.4 | Portrait / mobile layout | Deferred until landscape is signed off | Not built |
+
+---
+
+## Gaps for a decision
+
+None of these have been changed. Say which ones to fix:
+
+1. **Duplicate free game or big win tier names** (3.2, 4.4, 11.6). Proposed fix: an error, "Two free games are both called X", or automatic `-2` file suffixes.
+2. **Zero or negative numbers** for spins, price × bet, tier multiplier, credit and base bet (3.3, 3.4, 4.6, 5.4). Proposed fix: clamp spins to at least 1 and other values to at least 0, with a warning for 0.
+3. **Bet group with no options** (2.15). Proposed fix: a warning.
+4. **Non-Latin game names in file names** (6.3). Proposed fix: keep the characters the file system allows instead of falling back to `game_`.
+5. **Silent cut-offs** (4.2, 8.4). Proposed fix: a warning when imported JSON has more tiers, jackpot tiers, tube values or summary rows than allowed.

@@ -18,7 +18,7 @@ Grey wireframe mockups (shades of grey, grey gradient background, system fonts),
 
 01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x by default, max 5 tiers)
 
-Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md).
+Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Edge cases and their status: [edge-cases.md](edge-cases.md).
 
 ## Editing by hand
 
