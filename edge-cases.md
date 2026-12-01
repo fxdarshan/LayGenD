@@ -208,6 +208,16 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | 16.4 | Splash and loading both on | Loading first, then splash, then the base game | Tested |
 | 16.5 | Banner slots on with no labels | No row drawn | Handled |
 
+## 17. Game types (release H)
+
+| # | Scenario | Expected | Status |
+|---|---|---|---|
+| 17.1 | Unknown game type in JSON | Falls back to Standard | Tested |
+| 17.2 | Grids in play outside 1 to 4 | Clamped | Tested |
+| 17.3 | Multihold with a big grid (e.g. 8x8) | Each grid gets small cells; warning below 40 px | Handled |
+| 17.4 | Multihold or split-grid with a top-centre logo | Grids start below the logo | Tested (templates) |
+| 17.5 | Manual edit of "grid" in a Multihold game | Moves the base game grid only; the free game grids are grid.0 to grid.3 and are edited on their own | Handled |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

@@ -696,6 +696,6 @@ Darshan approved the whole proposal built from references ref14 to ref62, plus t
 | 7 | Banner slots (`bannerSlots.enabled`, up to 4 `labels`): a row of dashed placeholder slots between the logo / jackpots and the grid. With a top-centre logo, chests and banner slots start below it (y 130) | G | done |
 | 15 | Splash screen (`startScreens.splash`): full screen, mascot left, logo, tagline plate, volatility 1 to 5 bolts, PLAY button, DON'T SHOW NEXT TIME checkbox. Screen 00_splash | G | done |
 | 17 | Loading screen (`startScreens.loading`): full screen, logo, progress bar at 65%, LOADING 65%, provider placeholder. Screen 00_loading, before the splash | G | done |
-| 16 | Split-grid bonus game type: two grids, Bonus total / respins headers, multiplier markers | H | planned |
-| - | Game type setting: Standard / Multihold (2x2 free game grids, inactive grids locked, centre "N FREE SPINS" label) / Split-grid bonus | H | planned |
+| 16 | Split-grid bonus (`gameType = "splitGrid"`): free game screens show two grids side by side, headers BONUS TOTAL $x and RESPINS LEFT n (`splitGrid.respins`), white multiplier markers (x2 to x10) on about 1 in 5 cells, ribbon message RESPINS | H | done |
+| - | Game type setting (form section "Game type"): Standard / Multihold / Split-grid. Multihold (`gameType = "multihold"`): free game screens show four grids in a 2x2 set, the first `multihold.activeGrids` (1 to 4) in play, the rest locked placeholders with a padlock; "N FREE SPINS" label where they meet. The base game keeps one grid; with one buyable free game it has the single priced buy button and X / check confirm, as in the references. Grids start below a logo that reaches into the grid area. Two templates set up each type like the reference games | H | done |
 

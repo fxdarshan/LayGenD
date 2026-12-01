@@ -217,6 +217,7 @@ const W = 2500, H = 999, SAFE_X = 361, SAFE_W = 1777;
 const FONT = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';  // system fonts (architecture 3)
 const RIBBON = { x: 0, y: 879, w: 1777, h: 120 };
 
+const GAME_TYPES = ["standard", "multihold", "splitGrid"];
 /* Choices for the screen styles (architecture 20). The first one is the default. */
 const STYLE_OPTS = {
   bigWin: ["plates", "fullscreen", "banner"],          // plates over the dimmed game / full screen, no ribbon / wide banner over the dimmed game
@@ -257,6 +258,9 @@ const DEFAULT_CONFIG = {
   // screen styles from references ref14 to ref62 (architecture 20, release F)
   styles: { bigWin: "plates", intro: "panel", outro: "panel", fgPanel: "count", fgRibbon: "message" },
   featureActive: { enabled: false, label: "FEATURE ACTIVE" },
+  gameType: "standard",   // standard / multihold (2x2 free game grids) / splitGrid (two-grid bonus), architecture 20
+  multihold: { activeGrids: 1 },
+  splitGrid: { respins: 3 },
   bannerSlots: { enabled: false, labels: ["BANNER 1", "BANNER 2", "BANNER 3"] },          // proposal item 7: row of banner slots above the grid
   startScreens: { splash: false, loading: false, tagline: "WIN UP TO 5,000x BET", volatility: 4, provider: "PROVIDER LOGO" },   // items 15 and 17   // editable popup titles (proposal item 5)
   export: { format: "png", jpgQuality: 0.92, showSafeArea: false },
@@ -414,7 +418,7 @@ function computeLayout() {
   const frame = { w: cellW * cols + GRID_PAD * 2, h: gridH + GRID_PAD * 2 };
   frame.x = area.x + (area.w - frame.w) / 2;
   frame.y = area.y + (area.h - frame.h) / 2;
-  L.frame = frame;
+  L.frame = frame; L.gridArea = { ...area };
   L.cells = gridCells(frame);
   const minCell = Math.min(...L.cells.map(c => Math.min(c.w, c.h)));
   if (minCell < 60) warnings.add(`Grid cells are ${Math.floor(minCell)} px, smaller than the 60 px minimum.`);
@@ -501,7 +505,10 @@ function baseElements(state = {}) {
   if (L.backdrop) out.push(el("backdrop", L.backdrop, drawBackdrop, { essential: false, fields: [{ label: "Label", path: "featureBackdrop.label" }] }));
   if (L.jackpot) out.push(el("jackpot", L.jackpot, drawJackpots));
   if (L.banners) out.push(el("bannerSlots", L.banners, drawBannerSlots, { fields: cfg.bannerSlots.labels.map((_, i) => ({ label: "Banner " + (i + 1), path: `bannerSlots.labels.${i}` })) }));
-  out.push(el("grid", L.frame, drawGrid));
+  const fgType = state.mode === "freegame" ? cfg.gameType : "standard";
+  if (fgType === "multihold") out.push(...multiholdElements(L, state.feature));
+  else if (fgType === "splitGrid") out.push(...splitGridElements(L));
+  else out.push(el("grid", L.frame, drawGrid));
   if (L.tube) out.push(el("tube", L.tube, drawTube));
   if (L.mascot) out.push(el("mascot", L.mascot, drawMascot));
   for (const it of layoutLeft(state, L.leftPanel)) out.push(el(it.id, it.box, (ctx, b) => drawLeftItem(ctx, b, it), { fields: leftFields(it) }));
@@ -511,6 +518,41 @@ function baseElements(state = {}) {
   return out;
 }
 
+/* Multihold free game (ref43 to ref62): four grids in a 2x2 set inside the grid area; the first
+   activeGrids are in play, the rest are locked placeholders; "N FREE SPINS" sits where they meet. */
+/* Grid area for the game types, starting below a logo that reaches into it. */
+function typeArea(L) {
+  const A = { ...L.gridArea }, lg = L.logo;
+  if (lg && lg.x < A.x + A.w && lg.x + lg.w > A.x) { const top = Math.max(A.y, lg.y + lg.h - 4); A.h -= top - A.y; A.y = top; }
+  return A;
+}
+function multiholdElements(L, f) {
+  const A = typeArea(L), gap = 56, w = (A.w - gap) / 2, h = (A.h - gap) / 2, out = [], n = cfg.multihold.activeGrids;
+  for (let i = 0; i < 4; i++) {
+    const box = fitGridBox({ x: A.x + (i % 2) * (w + gap), y: A.y + Math.floor(i / 2) * (h + gap), w, h }, i % 2 ? "left" : "right", i < 2 ? "bottom" : "top");
+    out.push(el("grid." + i, box, i < n ? (ctx, b) => drawGrid(ctx, b, i + 1) : drawLockedGrid, { fields: [{ label: "Grids in play (1-4)", path: "multihold.activeGrids", type: "number" }] }));
+  }
+  const cx = A.x + A.w / 2, cy = A.y + A.h / 2;
+  out.push(el("mh.centre", { x: cx - 150, y: cy - 34, w: 300, h: 68 }, (ctx, b) => drawLabelPlate(ctx, b, `${f ? f.spins : 10} FREE SPINS`, { fill: G.symHigh, stroke: "#fff", lw: 4, r: 34, size: 34, minSize: 8, pad: 20, dy: 1 }), { fields: f ? fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) : [] }));
+  return out;
+}
+/* Split-grid bonus (ref34 to ref42): two grids side by side with headers and multiplier markers. */
+function splitGridElements(L) {
+  const A = typeArea(L), gap = 40, head = 70, w = (A.w - gap) / 2, out = [];
+  ["BONUS TOTAL " + money(0), "RESPINS LEFT " + cfg.splitGrid.respins].forEach((label, i) => {
+    const box = fitGridBox({ x: A.x + i * (w + gap), y: A.y + head + 12, w, h: A.h - head - 12 }, i ? "left" : "right", "top");
+    out.push(el("grid." + i, box, (ctx, b) => drawGrid(ctx, b, i + 1, true)));
+    out.push(el("split.header." + i, { x: box.x, y: A.y, w: box.w, h: head }, (ctx, b) => drawLabelPlate(ctx, b, label, { fill: G.frameInner, stroke: G.frame, lw: 3, r: 20, size: 32, minSize: 8, pad: 16, dy: 1 }), i ? { fields: [{ label: "Respins", path: "splitGrid.respins", type: "number" }] } : {}));
+  });
+  return out;
+}
+/* Shrink a box to the grid's own shape (square cells), pushed towards the given sides. */
+function fitGridBox(b, ax, ay) {
+  const { cols, rowsPer } = gridSpec(), rows = Math.max(...rowsPer);
+  const s = Math.min((b.w - GRID_PAD * 2) / cols, (b.h - GRID_PAD * 2) / rows), w = s * cols + GRID_PAD * 2, h = s * rows + GRID_PAD * 2;
+  if (s < 40) warnings.add(`Grid cells in the ${cfg.gameType === "multihold" ? "Multihold" : "split-grid"} free game are ${Math.floor(s)} px. Pick a smaller grid.`);
+  return { x: ax === "left" ? b.x : ax === "right" ? b.x + b.w - w : b.x + (b.w - w) / 2, y: ay === "top" ? b.y : ay === "bottom" ? b.y + b.h - h : b.y + (b.h - h) / 2, w, h };
+}
 /* Existing form text fields that belong to an element (architecture 17.4). */
 function fgFields(f, extra = []) { const i = cfg.freeGames.indexOf(f); return i < 0 ? [] : [{ label: "Feature name", path: `freeGames.${i}.name` }, ...extra.map(e => ({ ...e, path: `freeGames.${i}.${e.key}` }))]; }
 function leftFields(it) {
@@ -703,8 +745,8 @@ function symbolSet() {
   if (!s.length) s.push({ label: "?", kind: "low", color: "#555", w: 1 });
   return s;
 }
-function pickSymbols(n) {
-  const set = symbolSet(), tot = set.reduce((a, b) => a + b.w, 0), rnd = mulberry32(cfg.seed | 0);
+function pickSymbols(n, salt = 0) {
+  const set = symbolSet(), tot = set.reduce((a, b) => a + b.w, 0), rnd = mulberry32((cfg.seed | 0) + salt * 7919);
   return Array.from({ length: n }, () => { let x = rnd() * tot; for (const s of set) { x -= s.w; if (x <= 0) return s; } return set[set.length - 1]; });
 }
 function drawSymbol(ctx, s, x, y, w, h) {
@@ -732,10 +774,10 @@ function drawBackground(ctx, burst = false) {
   ctx.fillStyle = "rgba(0,0,0,.38)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
   ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(SAFE_X - 2, 0, 2, H); ctx.fillRect(SAFE_X + SAFE_W, 0, 2, H);
 }
-function drawGrid(ctx, f) {
+function drawGrid(ctx, f, salt = 0, markers = false) {
   plate(ctx, f.x - 6, f.y - 6, f.w + 12, f.h + 12, 22, G.frame, G.line, 3);
   rr(ctx, f.x + 6, f.y + 6, f.w - 12, f.h - 12, 14); ctx.fillStyle = G.frameInner; ctx.fill();
-  const cells = gridCells(f), syms = pickSymbols(cells.length);
+  const cells = gridCells(f), syms = pickSymbols(cells.length, salt);
   cells.forEach((c, i) => {
     ctx.fillStyle = (c.col + c.row) % 2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.07)";
     ctx.fillRect(c.x, c.y, c.w, c.h);
@@ -745,6 +787,23 @@ function drawGrid(ctx, f) {
   ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 2;
   const colsX = [...new Set(cells.map(c => c.x))].sort((a, b) => a - b).slice(1);
   colsX.forEach(x => { ctx.beginPath(); ctx.moveTo(x, f.y + 14); ctx.lineTo(x, f.y + f.h - 14); ctx.stroke(); });
+  if (markers) {   // split-grid bonus: multiplier markers on a few cells (ref34 to ref42)
+    const rnd = mulberry32((cfg.seed | 0) + 101 + salt), vals = ["x2", "x3", "x5", "x10"];
+    cells.forEach(c => { if (rnd() < 0.18) { const r = Math.min(c.w, c.h) * 0.2, cx = c.x + c.w - r * 1.1, cy = c.y + r * 1.1;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = G.frameInner; ctx.stroke();
+      text(ctx, vals[Math.floor(rnd() * vals.length)], cx, cy + 1, { size: r * 0.95, color: "#1f1f1f", stroke: null, maxW: r * 1.8, minSize: 6 }); } });
+  }
+}
+/* Multihold: a locked grid placeholder (ref43 to ref62). */
+function drawLockedGrid(ctx, f) {
+  plate(ctx, f.x - 6, f.y - 6, f.w + 12, f.h + 12, 22, G.frame, G.line, 3);
+  rr(ctx, f.x + 6, f.y + 6, f.w - 12, f.h - 12, 14); ctx.fillStyle = "#1a1a1a"; ctx.fill();
+  ctx.save(); ctx.setLineDash([12, 10]); rr(ctx, f.x + 18, f.y + 18, f.w - 36, f.h - 36, 10); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.stroke(); ctx.restore();
+  const s = Math.min(f.w, f.h) * 0.22, cx = f.x + f.w / 2, cy = f.y + f.h / 2 - s * 0.25;
+  ctx.save(); ctx.lineWidth = s * 0.14; ctx.strokeStyle = G.line;
+  ctx.beginPath(); ctx.arc(cx, cy - s * 0.15, s * 0.32, Math.PI, 0); ctx.lineTo(cx + s * 0.32, cy + s * 0.1); ctx.moveTo(cx - s * 0.32, cy - s * 0.15); ctx.lineTo(cx - s * 0.32, cy + s * 0.1); ctx.stroke(); ctx.restore();
+  plate(ctx, cx - s * 0.5, cy + s * 0.05, s, s * 0.75, s * 0.12, G.line, null, 0);
+  text(ctx, "LOCKED", cx, cy + s * 1.2, { size: Math.min(34, f.h * 0.1), color: G.textSub, maxW: f.w - 40, minSize: 7 });
 }
 function drawBackdrop(ctx, b) {
   const cx = b.x + b.w / 2, r = b.w / 2, cy = b.y + b.h;
@@ -1059,7 +1118,7 @@ function screens() {
     b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, { ribbon: { hideMessage: true } }, () => confirmSideElements(f)));
   }
   cfg.freeGames.forEach(f => {
-    const fg = { mode: "freegame", feature: f, ribbon: cfg.styles.fgRibbon === "winAndSpins" ? { message: "WIN " + money(0), secondLine: `FREE SPINS LEFT ${f.spins}` } : { message: "FREE SPINS" } };
+    const fg = { mode: "freegame", feature: f, ribbon: cfg.styles.fgRibbon === "winAndSpins" ? { message: "WIN " + money(0), secondLine: `FREE SPINS LEFT ${f.spins}` } : { message: cfg.gameType === "splitGrid" ? "RESPINS" : "FREE SPINS" } };
     if (f.featureCard && f.cardLines.length) add("04", "feature-card", f.name, "Feature card: " + f.name, {}, () => featureCardElements(f));
     add("04", "freegame-intro", f.name, "Intro: " + f.name, {}, () => introOutroElements("intro", f));
     add("05", "freegame", f.name, "Free game: " + f.name, fg);
@@ -1282,6 +1341,13 @@ const TEMPLATES = [
   { name: "7-column variable grid, logo on the right", cfg: {"grid": {"type": "7col-variable"}, "logo": {"position": "right-side"}, "freeGames": [{"name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "d", "buyable": true}]} },
   { name: "Logo banner, multiplier tube, win summary", cfg: {"logo": {"position": "top-center", "bannerAboveGrid": true}, "multiplierTube": {"enabled": true}, "winSummary": {"enabled": true, "rows": [{"count": 10, "amount": 2}, {"count": 8, "amount": 0.8}, {"count": 8, "amount": 2.8}]}, "ribbon": {"secondLine": "8x  PAYS $0.80", "showLobbyAndClose": true}} },
   { name: "Custom 8x8 grid, logo top-right, euro", cfg: {"logo": {"position": "top-right"}, "grid": {"type": "custom", "cols": 8, "rows": 8}, "currency": {"symbol": "€", "decimals": 0}, "baseBet": 1.5} },
+  // game types (architecture 20, release H): set up like the reference games
+  { group: "Game types", name: "Multihold: 2x2 free game grids", cfg: { gameType: "multihold", grid: { type: "5x3" }, logo: { position: "top-left" }, multihold: { activeGrids: 1 }, mascot: { enabled: true },
+    freeGames: [{ name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Up to 4 grids", buyable: true, outroWin: 500, meter: false }], betGroups: [],
+    styles: { intro: "plaque", outro: "plaque", bigWin: "fullscreen", fgPanel: "spinsLeft", fgRibbon: "winAndSpins" }, startScreens: { splash: true, loading: true }, rebuyFeature: "Free Spins" } },
+  { group: "Game types", name: "Split-grid bonus with jackpot chests", cfg: { gameType: "splitGrid", grid: { type: "5x3" }, jackpots: { enabled: true, style: "chests" }, splitGrid: { respins: 3 },
+    freeGames: [{ name: "Bonus", spins: 3, priceMultiplier: 100, description: "Two grids, multipliers", buyable: true, outroWin: 750, meter: false, featureCard: true, cardLines: ["Coins lock in place and reset respins", "Multipliers apply to the bonus total", "Fill a grid to win the Grand"] }],
+    styles: { outro: "amountPlate", bigWin: "banner" }, featureActive: { enabled: true, label: "BONUS ACTIVE" }, startScreens: { splash: true }, rebuyFeature: "Bonus" } },
   // grid size templates (Darshan, 2026-12-01): the default game on each grid; layout scales the grid to fit
   ...["3x3", "5x3", "5x5", "6x6", "7x7", "8x8"].map(g => ({ group: "Grid size", name: g + " grid", cfg: { grid: { type: g } } }))
 ];
@@ -1381,6 +1447,12 @@ function buildForm() {
 
   const SL = { plates: "Plates over the game", fullscreen: "Full screen, no ribbon", banner: "Banner over the game", panel: "Panel", plaque: "Congratulations + plaque", amountPlate: "Title + amount plate (bonus outro)", count: "1 / n + total win", spinsLeft: "Free spins left n", lastSpin: "Last free spin", message: "FREE SPINS message", winAndSpins: "WIN + free spins left" };
   const styleSel = (label, key) => { const w = field(label, "styles." + key, "select", { options: STYLE_OPTS[key], rebuild: true }); w.querySelectorAll("option").forEach(o => o.textContent = SL[o.value] || o.value); return w; };
+  const GT = { standard: "Standard", multihold: "Multihold (2x2 free game grids)", splitGrid: "Split-grid bonus" };
+  const gtSel = field("Game type", "gameType", "select", { options: GAME_TYPES, rebuild: true }); gtSel.querySelectorAll("option").forEach(o => o.textContent = GT[o.value]);
+  F.appendChild(fs("Game type", [gtSel,
+    cfg.gameType === "multihold" ? field("Grids in play (1-4)", "multihold.activeGrids", "number") : null,
+    cfg.gameType === "splitGrid" ? field("Respins left", "splitGrid.respins", "number") : null
+  ], "Changes the free game screens. Multihold: four grids, the ones not in play are locked. Split-grid: two grids with headers and multiplier markers."));
   F.appendChild(fs("Screen styles", [
     styleSel("Big win", "bigWin"), styleSel("Free game intro", "intro"), styleSel("Free game outro", "outro"),
     styleSel("Free spins panel", "fgPanel"), styleSel("Free game ribbon", "fgRibbon"),
@@ -1436,6 +1508,9 @@ function normalise(c) {
   const pick = (v, list) => list.includes(v) ? v : list[0];
   c.styles.bigWin = pick(c.styles.bigWin, STYLE_OPTS.bigWin); c.styles.intro = pick(c.styles.intro, STYLE_OPTS.intro); c.styles.outro = pick(c.styles.outro, STYLE_OPTS.outro);
   c.jackpots.style = pick(c.jackpots.style, STYLE_OPTS.jackpot);
+  c.gameType = pick(c.gameType, GAME_TYPES);
+  c.multihold.activeGrids = Math.round(clamp(c.multihold.activeGrids, 1, 4, 1));
+  c.splitGrid.respins = Math.round(clamp(c.splitGrid.respins, 0, 99, 3));
   c.bannerSlots.labels = cut((Array.isArray(c.bannerSlots.labels) ? c.bannerSlots.labels : []).map(String), 4, "banner slots");
   c.startScreens.volatility = Math.round(clamp(c.startScreens.volatility, 1, 5, 4));
   c.styles.fgPanel = pick(c.styles.fgPanel, STYLE_OPTS.fgPanel); c.styles.fgRibbon = pick(c.styles.fgRibbon, STYLE_OPTS.fgRibbon);

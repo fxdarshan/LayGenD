@@ -19,6 +19,8 @@ Grey wireframe mockups (shades of grey, grey gradient background, system fonts),
 
 01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x by default, max 5 tiers)
 
+Game types: Standard, Multihold (2x2 free game grids) and Split-grid bonus. Screen styles from the reference games (big win, intro / outro plaque, bonus outro, free spins panel and ribbon, feature card, feature active), jackpot chests, banner slots, splash and loading screens. Templates for each game type and for grid sizes 3x3 to 8x8.
+
 Rules enforced: safe area, fixed ribbon, buy feature rule (1 priced button; 2 or more: one BUY FEATURE / N OPTIONS button, a popup and a Confirm Buy per feature), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Usability plan: [ux-improvements.md](ux-improvements.md). Edge cases and their status: [edge-cases.md](edge-cases.md), checked by `node tests/edge-check.js`.
 
 ## Editing by hand

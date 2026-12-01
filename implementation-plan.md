@@ -264,7 +264,7 @@ Requests and changes: ARCH 19.
 
 Checks: `tests/render-check.js` and `tests/editor-check.js` pass, with new editor checks for the ribbon (selectable for its text, never moved) and the removed Game panel. Grey images change on purpose (new button sizes, darker bleed bands, meter), so the phase 8 pixel baseline no longer applies.
 
-## Phase 13: Proposal items 1 to 17 and game types (In progress, 2026-12-01)
+## Phase 13: Proposal items 1 to 17 and game types (Done, 2026-12-01)
 
 Darshan said "go" on the whole proposal (architecture 20). Four releases, each with docs, all three check suites, a republished team link and a short report.
 
@@ -273,7 +273,7 @@ Darshan said "go" on the whole proposal (architecture 20). Four releases, each w
 | E | Reset button (9), always popup for 2 buyables, editable popup titles (5), 5x5 preset (8), grid size templates 3x3 to 8x8, top-left logo above the side buttons (6), readable screen list (icons + bold names), bottom UI band clearly marked | Done |
 | F | Big win styles (1, 10), intro / outro plaque (4), free spins left panel (2), free game ribbon (3), feature active state (11), feature intro card (13), bonus outro (14). New form section "Screen styles" | Done |
 | G | Jackpot chests (12), banner slots (7), splash screen (15), loading screen (17) | Done |
-| H | Game types: Standard / Multihold 2x2 / Split-grid bonus (16) | Planned |
+| H | Game types: Standard / Multihold 2x2 / Split-grid bonus (16), plus a template for each | Done |
 
 ---
 

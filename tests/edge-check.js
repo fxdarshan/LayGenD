@@ -192,6 +192,30 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(/Loading/i.test(cards2[0]) && /Splash/i.test(cards2[1]), 'screen list names the start screens ' + cards2);
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Release H: game types
+  const H = await page.evaluate(() => {
+    const L = LayGenD, out = {};
+    const ids = (key) => { L.sweep(); const b = L.sceneBoxes(key); return { ids: b ? b.base.map(e => e.id) : [], boxes: b ? b.base : [], e: L.errors(), w: L.warnings() }; };
+    L.loadConfig({ gameType: 'multihold', multihold: { activeGrids: 2 } }); out.mh = ids('05_freegame_free-spins'); out.mhBase = ids('01_base');
+    L.loadConfig({ gameType: 'splitGrid' }); out.sg = ids('05_freegame_free-spins');
+    L.loadConfig({ gameType: 'weird', multihold: { activeGrids: 9 } }); out.bad = { t: L.config.gameType, n: L.config.multihold.activeGrids };
+    L.loadConfig({});
+    return out;
+  });
+  check(['grid.0', 'grid.1', 'grid.2', 'grid.3', 'mh.centre'].every(i => H.mh.ids.includes(i)) && !H.mh.ids.includes('grid'), 'Multihold free game: four grids and the centre label');
+  check(!H.mh.e.length && !H.mh.w.length, 'Multihold free game has no problems ' + H.mh.e + H.mh.w);
+  check(H.mhBase.ids.includes('grid') && !H.mhBase.ids.includes('grid.0'), 'Multihold base game keeps one grid');
+  { const g = H.mh.boxes.filter(b => /^grid\.\d$/.test(b.id)); const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    check(g.every((a, i) => g.every((b, j) => i === j || !ov(a, b))), 'Multihold grids do not overlap'); }
+  check(['grid.0', 'grid.1', 'split.header.0', 'split.header.1'].every(i => H.sg.ids.includes(i)) && !H.sg.e.length && !H.sg.w.length, 'split-grid free game: two grids with headers, no problems');
+  check(H.bad.t === 'standard' && H.bad.n === 4, 'unknown game type falls back to standard; grids in play clamped to 4');
+  for (const t of ['Multihold: 2x2 free game grids', 'Split-grid bonus with jackpot chests']) {
+    await page.selectOption('#templatePick', { label: t }); await page.waitForTimeout(250);
+    const r = await page.evaluate(() => { LayGenD.sweep(); return { e: LayGenD.errors(), w: LayGenD.warnings() }; });
+    check(!r.e.length && !r.w.length, `template "${t}" has no problems: ${r.e} ${r.w}`);
+  }
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   // grid size templates (Darshan, 2026-12-01): 3x3, 5x3, 5x5, 6x6, 7x7, 8x8, each clean and inside the safe area
   const opts = await page.evaluate(() => [...document.querySelectorAll('#templatePick optgroup[label="Grid size"] option')].map(o => o.textContent));
   check(JSON.stringify(opts) === JSON.stringify(['3x3 grid', '5x3 grid', '5x5 grid', '6x6 grid', '7x7 grid', '8x8 grid']), 'grid size templates listed: ' + opts);
