@@ -25,7 +25,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | 7 | Automated checks for every acceptance criterion | Done | 4 to 6 |
 | 8 | Code structure clean-up to match ARCH section 4 | Done | 7 |
 | 9 | Manual editing and drag and drop (ARCH 17) | Done | 8 |
-| 10 | Cross-browser check, merge, GitHub Pages | Not started | 7 (9 if it ships in v1) |
+| 10 | Shareable link, cross-browser check, merge | Partly done (needs Darshan) | 9 |
 | 11 | Later (not v1) | Not planned | 10 |
 
 ---
@@ -212,17 +212,22 @@ Steps (each one shippable on its own):
 
 ---
 
-## Phase 10: Release (Not started)
+## Phase 10: Release (Partly done)
 
-| Task | Detail |
+Hosting decision (Darshan, 2026-12-01): the repository is private and nobody else accesses it; the team gets a separate link (ARCH 14). GitHub Pages is dropped.
+
+| Task | Status |
 |---|---|
-| Cross-browser check | Open `index.html` from disk and from Pages in Chrome, Edge, Firefox, Safari; download one PNG, one JPG and the ZIP in each (AC 11) |
-| Update README | Usage, screens, editing, checks |
-| Merge pull request #1 to `main` | Darshan merges |
-| Turn on GitHub Pages | Serve `main` from the repository root; link `https://fxdarshan.github.io/LayGenD/` (ARCH 14) |
-| Smoke test the Pages link | Load, render all screens, download ZIP |
+| Make the repository private | Done by Darshan; checked (GitHub reports `private`, pushes still work) |
+| Build the shareable page (`tools/build-artifact.py` → `dist/laygend.html`) | Done |
+| Saving inside the published page through the `downloads` capability; in-page messages instead of `alert()` | Done |
+| Publish the page (private until shared) | Done: https://claude.ai/artifact/68qJjjv4HKrNjkaXy7KWoP |
+| Share the page with the team | Darshan: page's Share menu |
+| Cross-browser check (Chrome checked by the automated tests; Edge, Firefox, Safari by hand) | To do by Darshan or the team: open the link, render all screens, save one PNG, one JPG and the ZIP |
+| Update README | Done |
+| Merge pull request #1 to `main` | Darshan |
 
-**Done when:** the Pages link works in all four browsers.
+**Done when:** the team can open the link and save images in all four browsers, and PR #1 is merged.
 
 ---
 
@@ -251,4 +256,4 @@ From PS 13 and ARCH; not planned until Darshan asks:
 | 8 Full screen set | 4 | 7 |
 | 9 Placeholder art only | 3 | 7 (review) |
 | 10 JSON round trip gives identical images | 5, 9.2 | 7, 9.12 |
-| 11 Chrome, Edge, Firefox, Safari | all | 10 |
+| 11 Chrome, Edge, Firefox, Safari | all | 10 (Chrome automated; others by hand) |

@@ -425,12 +425,14 @@ Manual check per release: open `index.html` from disk in Chrome, Edge, Firefox a
 
 ## 14. Deployment
 
-- Work happens on a feature branch and goes to `main` through a pull request.
-- GitHub Pages serves `main` from the repository root (decision 10), so the tool is at `https://fxdarshan.github.io/LayGenD/`. Pages is switched on after the first pull request merges.
-- `index.html` is also usable straight from a clone or a download.
-- The `references/` folder is not loaded by the tool. Its public visibility is a separate decision for Darshan and is not changed by this work.
+Decision (Darshan, 2026-12-01): GitHub is only the private repository; nobody else accesses it. The team uses a separate shareable link.
 
----
+- The repository `fxdarshan/LayGenD` is **private**. Work happens on a feature branch and goes to `main` through a pull request.
+- No GitHub Pages (it would need a paid plan and would show the GitHub username in the address).
+- The team link is a **claude.ai published page** built from `index.html` by `tools/build-artifact.py` (it only strips the `<html>/<head>/<body>` skeleton, which the publisher adds itself) into `dist/laygend.html`. The page holds only the tool: no repository, references or other files.
+- The page is private to its owner until Darshan shares it from the page's **Share** menu. Viewers need access granted there.
+- Inside the published page the browser blocks direct downloads, so the tool saves PNG / JPG / ZIP / JSON through the page's `downloads` capability (the viewer confirms each save). Opened from disk, `index.html` downloads normally.
+- `index.html` stays usable straight from a clone.
 
 ## 15. Build order (after this document is approved)
 

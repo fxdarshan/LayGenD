@@ -4,7 +4,10 @@ Browser tool that generates static slot game mockup images (2500 x 999 px, safe 
 
 ## Use it
 
-Open `index.html` in Chrome, Edge, Firefox or Safari. Nothing to install, no network needed.
+- Team link (shared from claude.ai, private until shared): https://claude.ai/artifact/68qJjjv4HKrNjkaXy7KWoP
+- Or open `index.html` from a clone in Chrome, Edge, Firefox or Safari. Nothing to install, no network needed.
+
+To update the team link after changing `index.html`: run `python3 tools/build-artifact.py` and republish `dist/laygend.html` to the same artifact.
 
 - Left: config form, plus Import / Export JSON and a raw JSON editor.
 - Right: screen tabs, live preview (safe area overlay toggle), "Download this screen" and "Download all screens (ZIP)".

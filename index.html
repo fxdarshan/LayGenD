@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LayGenD mockup generator</title>
+<title>LayGenD</title>
 <style>
-  :root { --bg:#14161c; --panel:#1d2029; --line:#2e3240; --text:#e6e8ee; --muted:#9097a8; --accent:#f2c230; }
+  :root { --bg:#14161c; --panel:#1d2029; --line:#2e3240; --text:#e6e8ee; --muted:#9097a8; --accent:#f2c230; --err:#ff6b6b; color-scheme: dark; }
+  #notice { padding:6px 10px; border-radius:6px; background:var(--panel); border:1px solid var(--line); color:var(--text); }
+  #notice.err { color:var(--err); }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display:flex; align-items:center; gap:16px; padding:10px 16px; border-bottom:1px solid var(--line); }
@@ -66,6 +68,7 @@
       <button id="btnDownload" class="primary">Download this screen</button>
       <button id="btnZip" class="primary">Download all screens (ZIP)</button>
     </div>
+    <div id="notice" role="status" hidden></div>
     <div id="tabs"></div>
     <canvas id="stage" width="2500" height="999"></canvas>
     <div id="inspector">
@@ -805,7 +808,26 @@ function canvasBlob(canvas) {
   return new Promise(res => canvas.toBlob(res, jpg ? "image/jpeg" : "image/png", jpg ? +cfg.export.jpgQuality || 0.92 : undefined));
 }
 function renderToBlob(s) { const c = document.createElement("canvas"); c.width = W; c.height = H; render(c, s, !!cfg.export.showSafeArea); return canvasBlob(c); }
-function saveBlob(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+/* Saving files: inside a published claude.ai page the browser blocks direct downloads, so the
+   page asks the viewer through the "downloads" capability; opened from disk it uses a normal link. */
+let downloadsApi = null;
+const inArtifact = !!(window.claude && typeof window.claude.use === "function");
+if (inArtifact) window.claude.use("downloads").then(d => { downloadsApi = d; }).catch(() => {});
+async function saveBlob(blob, name) {
+  if (downloadsApi) {
+    try { await downloadsApi.save({ filename: name, data: blob }); notice(`Saved ${name}.`); }
+    catch (e) { if (e && e.code !== "declined") notice(`Could not save ${name}: ${e && e.message ? e.message : "saving is not available here"}.`, true); }
+    return;
+  }
+  if (inArtifact) { notice("Saving files is not available in this view. Open the page in a browser on a computer to download.", true); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+/* Short message under the toolbar (the claude.ai viewer never shows alert()). */
+function notice(msg, isError) {
+  const n = $("#notice"); if (!n) return;
+  n.textContent = msg; n.className = isError ? "err" : ""; n.hidden = false;
+  clearTimeout(notice.t); notice.t = setTimeout(() => { n.hidden = true; }, 6000);
+}
 
 /* Minimal ZIP writer (stored, no compression; PNG/JPG are already compressed). */
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -874,7 +896,7 @@ function buildForm() {
   const F = $("#form"); F.innerHTML = "";
   const io = document.createElement("div"); io.className = "row"; io.style.marginBottom = "10px";
   const fileIn = document.createElement("input"); fileIn.type = "file"; fileIn.accept = ".json,application/json"; fileIn.style.display = "none";
-  fileIn.onchange = async () => { const f = fileIn.files[0]; if (!f) return; try { loadConfig(JSON.parse(await f.text())); } catch (e) { alert("Could not read JSON: " + e.message); } fileIn.value = ""; };
+  fileIn.onchange = async () => { const f = fileIn.files[0]; if (!f) return; try { loadConfig(JSON.parse(await f.text())); } catch (e) { notice("Could not read that JSON file: " + e.message, true); } fileIn.value = ""; };
   io.append(btn("Import JSON", () => fileIn.click()), btn("Export JSON", () => saveBlob(new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" }), slug(cfg.gameName) + "_config.json")), btn("Reset to defaults", () => loadConfig(DEFAULT_CONFIG)), fileIn);
   F.appendChild(io);
 
@@ -978,7 +1000,7 @@ function buildForm() {
   ]));
 
   const ta = document.createElement("textarea"); ta.id = "json"; ta.spellcheck = false; ta.value = JSON.stringify(cfg, null, 2);
-  const apply = btn("Apply JSON", () => { try { loadConfig(JSON.parse(ta.value)); } catch (e) { alert("Invalid JSON: " + e.message); } });
+  const apply = btn("Apply JSON", () => { try { loadConfig(JSON.parse(ta.value)); } catch (e) { notice("The JSON is not valid: " + e.message, true); } });
   F.appendChild(fs("Config JSON", [ta, apply], "Edit directly and press Apply, or use the form above."));
 }
 
