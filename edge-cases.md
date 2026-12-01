@@ -187,6 +187,17 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | 13.4 | Bet controls (BASE BET, TOTAL BET) resized | The whole control scales into its box, keeping its shape | Handled |
 | 13.5 | Element made larger | Text grows with buttons, plates and text parts | Handled |
 
+## 15. Screen styles (release F)
+
+| # | Scenario | Expected | Status |
+|---|---|---|---|
+| 15.1 | Unknown style name in imported JSON | Falls back to the default style for that screen | Tested |
+| 15.2 | Full-screen big win | Game and bottom UI are hidden; only the big win parts can be selected | Tested |
+| 15.3 | Plaque or feature card resized very small | Its text stays inside it | Tested |
+| 15.4 | Feature card switched on with no lines | No card screen is made | Handled |
+| 15.5 | More than 6 card lines in JSON | First 6 are used | Handled |
+| 15.6 | Feature active with no bet groups | Screen still made; only the ribbon message shows the state | Handled |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

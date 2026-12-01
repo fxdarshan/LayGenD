@@ -217,6 +217,14 @@ const W = 2500, H = 999, SAFE_X = 361, SAFE_W = 1777;
 const FONT = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';  // system fonts (architecture 3)
 const RIBBON = { x: 0, y: 879, w: 1777, h: 120 };
 
+/* Choices for the screen styles (architecture 20). The first one is the default. */
+const STYLE_OPTS = {
+  bigWin: ["plates", "fullscreen", "banner"],          // plates over the dimmed game / full screen, no ribbon / wide banner over the dimmed game
+  intro: ["panel", "plaque"],                          // panel with the feature name / CONGRATULATIONS! above a framed plaque
+  outro: ["panel", "plaque", "amountPlate"],           // panel / plaque / title and a big amount plate (bonus outro)
+  fgPanel: ["count", "spinsLeft", "lastSpin"],         // 1 / n + TOTAL WIN / FREE SPINS LEFT n / LAST FREE SPIN
+  fgRibbon: ["message", "winAndSpins"]                 // "FREE SPINS" / "WIN $x" over "FREE SPINS LEFT n"
+};
 /* ---------- default config (problemstatement.md section 9) ---------- */
 const DEFAULT_CONFIG = {
   gameName: "Game Logo",
@@ -228,8 +236,8 @@ const DEFAULT_CONFIG = {
   logo: { position: "top-center", bannerAboveGrid: false },
   mascot: { enabled: true },
   freeGames: [
-    { name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Standard free spins", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 2 },
-    { name: "Super Free Spins", spins: 10, priceMultiplier: 250, description: "Minimum multiplier 6x", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 6 }
+    { name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Standard free spins", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 2, outroTitle: "", featureCard: false, cardLines: ["Land 3 or more scatters to win free spins", "Multipliers add up during the feature", "Retrigger: 3 scatters award 5 more spins"] },
+    { name: "Super Free Spins", spins: 10, priceMultiplier: 250, description: "Minimum multiplier 6x", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 6, outroTitle: "", featureCard: false, cardLines: ["Every multiplier starts at 6x", "Multipliers add up during the feature"] }
   ],
   betGroups: [
     { name: "Special Bets", options: [
@@ -244,7 +252,10 @@ const DEFAULT_CONFIG = {
   bigWins: [ { name: "NICE WIN", multiplier: 10 }, { name: "MEGA WIN", multiplier: 25 }, { name: "SUPERB", multiplier: 50 }, { name: "SENSATIONAL", multiplier: 100 }, { name: "SUPER SENSATIONAL", multiplier: 250 } ],  // Darshan, 2026-12-01
   ribbon: { message: "HOLD SPACE FOR TURBO SPIN", secondLine: "", showLobbyAndClose: false },
   rebuyFeature: "Super Free Spins",
-  popupTitles: { buyFeature: "Buy Feature", confirmBuy: "Confirm Buy" },   // editable popup titles (proposal item 5)
+  popupTitles: { buyFeature: "Buy Feature", confirmBuy: "Confirm Buy" },
+  // screen styles from references ref14 to ref62 (architecture 20, release F)
+  styles: { bigWin: "plates", intro: "panel", outro: "panel", fgPanel: "count", fgRibbon: "message" },
+  featureActive: { enabled: false, label: "FEATURE ACTIVE" },   // editable popup titles (proposal item 5)
   export: { format: "png", jpgQuality: 0.92, showSafeArea: false },
   seed: 12345,
   layoutOverrides: { all: {}, screens: {} }   // manual edits (architecture 17.6)
@@ -430,7 +441,7 @@ function leftItems(state) {
   if (b.length === 1) items.push({ type: "buy", id: "left.buy.0", f: b[0], h: BTN.h });
   else if (b.length >= 2) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: BTN.h });
   if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", id: "left.rebuy", f: rebuyTarget(), h: BTN.h });
-  cfg.betGroups.forEach((g, i) => items.push({ type: "bet", id: "left.bet." + i, g, h: BTN.h }));
+  cfg.betGroups.forEach((g, i) => items.push({ type: "bet", id: "left.bet." + i, g, h: BTN.h, on: !!state.featureActive && i === 0 }));
   const buttons = items.length;  // win summary is not a button (architecture 16, Q4)
   if (buttons > MAX_LEFT_BUTTONS) errors.add(`Left panel has ${buttons} buttons${state.rebuy ? " in the Re-buy state" : ""}; the maximum is ${MAX_LEFT_BUTTONS}. Remove a free game or bet group.`);
   if (cfg.winSummary.enabled && cfg.winSummary.rows.length) items.push({ type: "summary", id: "winSummary", rows: cfg.winSummary.rows.slice(0, 3), h: 30 + 56 * Math.min(3, cfg.winSummary.rows.length) });
@@ -547,6 +558,9 @@ function confirmSideElements(f) {
 }
 
 function introOutroElements(kind, f) {
+  const st = kind === "intro" ? cfg.styles.intro : cfg.styles.outro;
+  if (st === "plaque") return plaqueElements(kind, f);
+  if (st === "amountPlate") return amountOutroElements(f);
   const a = overlayArea(), cx = a.x + a.w / 2, P = { parent: "overlay" }, out = [];
   const body = { x: a.x + 160, y: a.y + 40, w: a.w - 320, h: a.h - 80 };
   out.push(el("overlay", body, (ctx, b) => drawOverlayPlate(ctx, b, kind === "intro" ? "FREE GAME INTRO" : "FREE GAME OUTRO")));
@@ -555,19 +569,65 @@ function introOutroElements(kind, f) {
     out.push(el("overlay.line1", textBox(cx, a.y + 420, a.w - 420, 52), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${f.spins} FREE SPINS`, { size: 52 }), { ...P, fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) }));
     if (f.introExtraLine) out.push(el("overlay.line2", textBox(cx, a.y + 500, a.w - 420, 40), (ctx, b) => drawTextEl(ctx, b, String(f.introExtraLine).toUpperCase(), { size: 40, color: G.textSub }), { ...P, fields: fgFields(f, [{ label: "Extra line", key: "introExtraLine" }]).slice(1) }));
   } else {
-    out.push(el("overlay.title", textBox(cx, a.y + 230, a.w - 420, 110), (ctx, b) => drawTextEl(ctx, b, "CONGRATULATIONS", { size: 110, minSize: 40 }), P));
+    out.push(el("overlay.title", textBox(cx, a.y + 230, a.w - 420, 110), (ctx, b) => drawTextEl(ctx, b, outroTitle(f, "CONGRATULATIONS"), { size: 110, minSize: 40 }), { ...P, fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }));
     out.push(el("overlay.line1", textBox(cx, a.y + 400, a.w - 420, 60), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${money(+f.outroWin || 0)}`, { size: 60 }), { ...P, fields: fgFields(f, [{ label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }));
     out.push(el("overlay.line2", textBox(cx, a.y + 475, a.w - 420, 44), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 44, color: G.textSub }), P));
   }
   out.push(el("overlay.press", textBox(cx, a.y + a.h - 90, 600, 24), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 24, color: G.textSub, weight: "600", stroke: null }), P));
   return out;
 }
+const outroTitle = (f, fallback) => String((f.outroTitle || "").trim() || fallback).toUpperCase();
+const pressAnywhere = (cx, y) => el("overlay.press", textBox(cx, y, 600, 26), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 26, color: G.textSub, weight: "600", stroke: null }));
+/* Proposal item 4 (ref43 to ref62): CONGRATULATIONS! title over a framed plaque. */
+function plaqueElements(kind, f) {
+  const a = overlayArea(), cx = a.x + a.w / 2, pw = 940, ph = 400, px = cx - pw / 2, py = a.y + 230, P = { parent: "plaque" };
+  const intro = kind === "intro";
+  return [
+    el("overlay.title", textBox(cx, a.y + 120, a.w - 300, 120), (ctx, b) => drawTextEl(ctx, b, intro ? "CONGRATULATIONS!" : outroTitle(f, "CONGRATULATIONS!"), { size: 120, minSize: 30 }), intro ? {} : { fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }),
+    el("plaque", { x: px, y: py, w: pw, h: ph }, drawPlaque),
+    el("plaque.line1", textBox(cx, py + 85, pw - 160, 48), (ctx, b) => drawTextEl(ctx, b, "YOU HAVE WON", { size: 48, color: G.textSub }), P),
+    el("plaque.value", textBox(cx, py + 200, pw - 160, 130), (ctx, b) => drawTextEl(ctx, b, intro ? String(f.spins) : money(+f.outroWin || 0), { size: 130, minSize: 20 }), { ...P, fields: fgFields(f, [intro ? { label: "Spins", key: "spins", type: "number" } : { label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }),
+    el("plaque.line2", textBox(cx, py + 320, pw - 160, 52), (ctx, b) => drawTextEl(ctx, b, intro ? "FREE SPINS" : `IN ${f.spins} FREE SPINS`, { size: 52 }), P),
+    pressAnywhere(cx, py + ph + 70)
+  ];
+}
+/* Proposal item 14: bonus outro, a title and the total in a big amount plate. */
+function amountOutroElements(f) {
+  const a = overlayArea(), cx = a.x + a.w / 2;
+  return [
+    el("overlay.title", textBox(cx, a.y + 170, a.w - 300, 120), (ctx, b) => drawTextEl(ctx, b, outroTitle(f, "TOTAL WIN"), { size: 120, minSize: 30 }), { fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }),
+    el("overlay.amountPlate", { x: cx - 440, y: a.y + 300, w: 880, h: 190 }, (ctx, b) => drawLabelPlate(ctx, b, money(+f.outroWin || 0), { fill: G.frameInner, stroke: G.frame, lw: 6, r: 40, size: 130, minSize: 24, pad: 40, dy: 2 }), { fields: fgFields(f, [{ label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }),
+    el("overlay.line1", textBox(cx, a.y + 560, a.w - 400, 48), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 48, color: G.textSub }), { fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) }),
+    pressAnywhere(cx, a.y + a.h - 70)
+  ];
+}
+/* Proposal item 13 (ref34 to ref42): a card that explains the feature, one line per rule. */
+function featureCardElements(f) {
+  const n = f.cardLines.length, m = modalRect(1100, 160 + n * 80 + 110), cx = m.x + m.w / 2, P = { parent: "modal" }, fi = cfg.freeGames.indexOf(f);
+  const out = [el("modal", m, drawModalPlate),
+    el("modal.title", textBox(cx, m.y + 75, m.w - 160, 70), (ctx, b) => drawTextEl(ctx, b, f.name.toUpperCase(), { size: 70, stroke: "rgba(0,0,0,.6)" }), { ...P, fields: fgFields(f) })];
+  f.cardLines.forEach((line, i) => out.push(el("modal.line." + i, { x: m.x + 80, y: m.y + 160 + i * 80, w: m.w - 160, h: 64 }, (ctx, b) => drawBulletLine(ctx, b, line), { ...P, fields: [{ label: "Line " + (i + 1), path: `freeGames.${fi}.cardLines.${i}` }] })));
+  out.push(el("modal.press", textBox(cx, m.y + m.h - 60, 600, 26), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 26, color: G.textSub, weight: "600", stroke: null }), P));
+  return out;
+}
 
 function bigWinElements(tier) {
-  const a = overlayArea(), cx = a.x + a.w / 2, ti = cfg.bigWins.indexOf(tier);
+  const a = overlayArea(), cx = a.x + a.w / 2, ti = cfg.bigWins.indexOf(tier), st = cfg.styles.bigWin;
+  const nameF = { fields: [{ label: "Tier name", path: `bigWins.${ti}.name` }] }, amtF = { fields: [{ label: "Multiplier × bet", path: `bigWins.${ti}.multiplier` , type: "number" }] };
+  const amount = () => money((+tier.multiplier || 0) * cfg.baseBet), name = () => String(tier.name).toUpperCase();
+  if (st === "fullscreen") return [   // proposal item 1: covers the whole game, ribbon included
+    el("overlay.title", textBox(cx, 190, SAFE_W - 200, 170), (ctx, b) => drawTextEl(ctx, b, name(), { size: 170, minSize: 30 }), nameF),
+    el("overlay.amountPlate", { x: cx - 460, y: 420, w: 920, h: 200 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 6, r: 40, size: 130, minSize: 30, pad: 40, dy: 2 }), amtF),
+    el("overlay.multiplier", textBox(cx, 690, 400, 36), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 36, color: G.textSub, weight: "600", stroke: null })),
+    pressAnywhere(cx, 900)
+  ];
+  if (st === "banner") return [       // proposal item 10: a wide banner across the dimmed game
+    el("overlay.banner", { x: 0, y: a.y + 230, w: SAFE_W, h: 240 }, (ctx, b) => drawWinBanner(ctx, b, name()), { ...nameF, essential: true }),
+    el("overlay.amountPlate", { x: cx - 360, y: a.y + 500, w: 720, h: 150 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 100, minSize: 24, pad: 30, dy: 2 }), amtF)
+  ];
   return [
-    el("overlay.tierPlate", { x: a.x + 220, y: a.y + 150, w: a.w - 440, h: 260 }, (ctx, b) => drawLabelPlate(ctx, b, String(tier.name).toUpperCase(), { fill: G.panel, stroke: G.line, lw: 5, r: 40, size: 150, minSize: 40, pad: 40, dy: 2 }), { fields: [{ label: "Tier name", path: `bigWins.${ti}.name` }] }),
-    el("overlay.amountPlate", { x: cx - 380, y: a.y + 470, w: 760, h: 160 }, (ctx, b) => drawLabelPlate(ctx, b, money((+tier.multiplier || 0) * cfg.baseBet), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 110, minSize: 30, pad: 30, dy: 2 }), { fields: [{ label: "Multiplier × bet", path: `bigWins.${ti}.multiplier`, type: "number" }] }),
+    el("overlay.tierPlate", { x: a.x + 220, y: a.y + 150, w: a.w - 440, h: 260 }, (ctx, b) => drawLabelPlate(ctx, b, name(), { fill: G.panel, stroke: G.line, lw: 5, r: 40, size: 150, minSize: 40, pad: 40, dy: 2 }), nameF),
+    el("overlay.amountPlate", { x: cx - 380, y: a.y + 470, w: 760, h: 160 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 110, minSize: 30, pad: 30, dy: 2 }), amtF),
     el("overlay.multiplier", textBox(cx, a.y + 680, 300, 30), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 30, color: G.textSub, weight: "600", stroke: null }))
   ];
 }
@@ -610,10 +670,15 @@ function drawSymbol(ctx, s, x, y, w, h) {
   }
   text(ctx, s.label, x + w / 2, y + h / 2 + 2, { size: Math.min(sz * (s.kind === "special" ? 0.26 : 0.34), 60), maxW: w - 4 * m, minSize: 8, stroke: "rgba(0,0,0,.55)" });
 }
-function drawBackground(ctx) {
+function drawBackground(ctx, burst = false) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, G.bgTop); g.addColorStop(1, G.bgBottom);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (burst) {   // full-screen big win: faint rays from the centre
+    ctx.save(); ctx.fillStyle = "rgba(255,255,255,.05)";
+    for (let i = 0; i < 18; i++) { const a0 = i / 18 * Math.PI * 2, a1 = a0 + Math.PI / 36; ctx.beginPath(); ctx.moveTo(W / 2, H / 2); ctx.lineTo(W / 2 + Math.cos(a0) * 2000, H / 2 + Math.sin(a0) * 2000); ctx.lineTo(W / 2 + Math.cos(a1) * 2000, H / 2 + Math.sin(a1) * 2000); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+  }
   // bleed bands outside the safe area are darker, with a thin edge line, so the
   // 1777 x 999 safe area always reads in exported images (Darshan, 2026-12-01)
   ctx.fillStyle = "rgba(0,0,0,.38)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
@@ -710,13 +775,19 @@ function drawLeftItem(ctx, b, it) {
     textBlock(ctx, "BUY FEATURE", x + bw / 2, y + h * 0.38, bw - 28 * k, { size: 46 * k, minSize: 11, maxLines: 2 });
     text(ctx, `${it.n} OPTIONS`, x + bw / 2, y + h * 0.71, { size: 30 * k, maxW: bw - 28 * k, color: t.accent, stroke: "rgba(0,0,0,.6)" });
   } else if (it.type === "bet") {
-    plate(ctx, x, y, bw, h, 30 * k, shade(t.primary, -0.3), t.light, 5);
+    plate(ctx, x, y, bw, h, 30 * k, it.on ? G.panelAlt : shade(t.primary, -0.3), it.on ? "#fff" : t.light, it.on ? 8 : 5);
     textBlock(ctx, it.g.name.toUpperCase(), x + bw / 2, y + h * 0.27, bw - 28 * k, { size: 42 * k, minSize: 11, maxLines: 2 });
     text(ctx, `${it.g.options.length} OPTION${it.g.options.length === 1 ? "" : "S"}`, x + bw / 2, y + h * 0.565, { size: 28 * k, maxW: bw - 28 * k, color: t.accent, stroke: "rgba(0,0,0,.6)" });
     const tw = bw * 0.74, th = h * 0.21, tx = x + (bw - tw) / 2, ty = y + h * 0.66;
     rr(ctx, tx, ty, tw, th, th / 2); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.stroke();
-    ctx.beginPath(); ctx.arc(tx + th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
-    text(ctx, "OFF", tx + tw - 14, ty + th / 2 + 1, { size: 18 * k, align: "right", color: G.textSub });
+    if (it.on) {   // feature active: switch on, knob on the right
+      rr(ctx, tx, ty, tw, th, th / 2); ctx.fillStyle = G.symHigh; ctx.fill();
+      ctx.beginPath(); ctx.arc(tx + tw - th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+      text(ctx, "ON", tx + 14, ty + th / 2 + 1, { size: 18 * k, align: "left", color: "#1f1f1f" });
+    } else {
+      ctx.beginPath(); ctx.arc(tx + th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
+      text(ctx, "OFF", tx + tw - 14, ty + th / 2 + 1, { size: 18 * k, align: "right", color: G.textSub });
+    }
   } else if (it.type === "meter") {
     // total multiplier meter: round badge with a spiked rim and the value, e.g. "2X"
     const cx = x + bw / 2, cy = y + h * 0.46, r = Math.min(bw, h) * 0.4;
@@ -731,8 +802,12 @@ function drawLeftItem(ctx, b, it) {
     text(ctx, "TOTAL", cx, y + h - 26 * k, { size: 20 * k, maxW: bw * 0.6 });
   } else if (it.type === "fgPanel") {
     plate(ctx, x, y, bw, h, 24, G.frameInner, G.line, 4);
-    text(ctx, "FREE SPINS", x + bw / 2, y + h * 0.15, { size: 30 * k, maxW: bw - 30 });
-    text(ctx, `1 / ${it.f.spins}`, x + bw / 2, y + h * 0.36, { size: 54 * k, maxW: bw - 30 });
+    const st = cfg.styles.fgPanel;
+    if (st === "lastSpin") textBlock(ctx, "LAST FREE SPIN", x + bw / 2, y + h * 0.26, bw - 30, { size: 44 * k, minSize: 10, maxLines: 2, maxH: h * 0.4 });
+    else {
+      text(ctx, st === "spinsLeft" ? "FREE SPINS LEFT" : "FREE SPINS", x + bw / 2, y + h * 0.15, { size: 30 * k, maxW: bw - 30 });
+      text(ctx, st === "spinsLeft" ? String(it.f.spins) : `1 / ${it.f.spins}`, x + bw / 2, y + h * 0.36, { size: 54 * k, maxW: bw - 30 });
+    }
     ctx.strokeStyle = G.frame; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 20, y + h * 0.53); ctx.lineTo(x + bw - 20, y + h * 0.53); ctx.stroke();
     text(ctx, "TOTAL WIN", x + bw / 2, y + h * 0.66, { size: 30 * k, maxW: bw - 30 });
     text(ctx, money(0), x + bw / 2, y + h * 0.85, { size: 46 * k, maxW: bw - 30 });
@@ -787,9 +862,9 @@ function drawRibbon(ctx, opts = {}) {
   // message
   if (!opts.hideMessage) {
     const msg = opts.message !== undefined ? opts.message : cfg.ribbon.message;
-    const two = !opts.message && cfg.ribbon.secondLine;
+    const two = opts.secondLine || (!opts.message && cfg.ribbon.secondLine);
     text(ctx, String(msg).toUpperCase(), 905, R.y + (two ? 42 : 62), { size: 36, maxW: 640, color: "#fff", stroke: "rgba(0,0,0,.6)" });
-    if (two) text(ctx, String(cfg.ribbon.secondLine).toUpperCase(), 905, R.y + 88, { size: 28, maxW: 640, color: "#fff", stroke: "rgba(0,0,0,.6)" });
+    if (two) text(ctx, String(opts.secondLine || cfg.ribbon.secondLine).toUpperCase(), 905, R.y + 88, { size: 28, maxW: 640, color: "#fff", stroke: "rgba(0,0,0,.6)" });
   }
   // bet -, spin, bet +, autoplay
   roundBtn(ctx, 1420, R.y + 30, 34, G.panel, "−", { size: 40 });
@@ -816,6 +891,30 @@ function drawOctPlate(ctx, b) {
   const c = 60, { x, y, w, h } = b;
   ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c); ctx.lineTo(x + w, y + h - c); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h); ctx.lineTo(x, y + h - c); ctx.lineTo(x, y + c); ctx.closePath();
   ctx.fillStyle = G.panel; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = G.line; ctx.stroke();
+}
+/* Framed plaque: outer frame, inner panel and corner studs (ref43 to ref62). */
+function drawPlaque(ctx, b) {
+  const { x, y, w, h } = b, i = Math.min(18, w * 0.04, h * 0.06);
+  plate(ctx, x, y, w, h, Math.min(36, h / 4), G.panel, G.line, 6);
+  plate(ctx, x + i, y + i, w - i * 2, h - i * 2, Math.min(26, h / 5), G.frameInner, G.frame, 3);
+  for (const [px, py] of [[x + i * 2.2, y + i * 2.2], [x + w - i * 2.2, y + i * 2.2], [x + i * 2.2, y + h - i * 2.2], [x + w - i * 2.2, y + h - i * 2.2]]) {
+    ctx.beginPath(); ctx.arc(px, py, i * 0.45, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
+  }
+}
+/* Big win banner: a band across the safe area with ribbon tails and the tier name. */
+function drawWinBanner(ctx, b, str) {
+  const { x, y, w, h } = b, tail = Math.min(90, w * 0.06);
+  ctx.beginPath(); ctx.moveTo(x, y + h * 0.15); ctx.lineTo(x + tail, y + h * 0.5); ctx.lineTo(x, y + h * 0.85); ctx.lineTo(x + tail * 1.6, y + h * 0.85); ctx.lineTo(x + tail * 1.6, y + h * 0.15); ctx.closePath();
+  ctx.moveTo(x + w, y + h * 0.15); ctx.lineTo(x + w - tail, y + h * 0.5); ctx.lineTo(x + w, y + h * 0.85); ctx.lineTo(x + w - tail * 1.6, y + h * 0.85); ctx.lineTo(x + w - tail * 1.6, y + h * 0.15); ctx.closePath();
+  ctx.fillStyle = G.frameInner; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = G.frame; ctx.stroke();
+  plate(ctx, x + tail * 1.2, y, w - tail * 2.4, h, Math.min(30, h / 4), G.panel, G.line, 6);
+  text(ctx, str, x + w / 2, y + h / 2 + 2, { size: Math.min(150, h * 0.62), maxW: w - tail * 2.4 - 80, minSize: 10 });
+}
+/* One line of a feature card: a bullet and the text, fitted to the box. */
+function drawBulletLine(ctx, b, str) {
+  const r = Math.min(10, b.h * 0.16);
+  ctx.beginPath(); ctx.arc(b.x + r, b.y + b.h / 2, r, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
+  text(ctx, String(str).toUpperCase(), b.x + r * 3.5, b.y + b.h / 2, { size: Math.min(36, b.h * 0.6), align: "left", maxW: b.w - r * 3.5, minSize: 8 });
 }
 /* Text centred in its box; font size scales with the box height (1 at the automatic size). */
 function drawTextEl(ctx, b, str, o) {
@@ -881,16 +980,19 @@ function screens() {
     b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, { ribbon: { hideMessage: true } }, () => confirmSideElements(f)));
   }
   cfg.freeGames.forEach(f => {
-    const fg = { mode: "freegame", feature: f, ribbon: { message: "FREE SPINS" } };
+    const fg = { mode: "freegame", feature: f, ribbon: cfg.styles.fgRibbon === "winAndSpins" ? { message: "WIN " + money(0), secondLine: `FREE SPINS LEFT ${f.spins}` } : { message: "FREE SPINS" } };
+    if (f.featureCard && f.cardLines.length) add("04", "feature-card", f.name, "Feature card: " + f.name, {}, () => featureCardElements(f));
     add("04", "freegame-intro", f.name, "Intro: " + f.name, {}, () => introOutroElements("intro", f));
     add("05", "freegame", f.name, "Free game: " + f.name, fg);
     add("06", "freegame-outro", f.name, "Outro: " + f.name, fg, () => introOutroElements("outro", f));
   });
   if (nb && rebuyTarget()) add("07", "rebuy", null, "Re-buy state", { rebuy: true });
+  // proposal item 11: first bet group switched on and highlighted, the ribbon says the feature is active
+  if (cfg.featureActive.enabled) add("07", "feature-active", null, "Feature active", { featureActive: true, ribbon: { message: cfg.featureActive.label } });
   cfg.betGroups.forEach(g => add("08", "bet-popup", g.name, g.name + " popup", { ribbon: { message: "PLACE YOUR BETS!" } },
     () => { const gi = cfg.betGroups.indexOf(g); return cardsModalElements(g.title || g.name, g.options.map((o, oi) => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description,
       fields: [{ label: "Option name", path: `betGroups.${gi}.options.${oi}.name` }, { label: "Description", path: `betGroups.${gi}.options.${oi}.description` }, { label: "Bet ×", path: `betGroups.${gi}.options.${oi}.betMultiplier`, type: "number" }] })), "BASE BET", { label: "Popup title", path: `betGroups.${gi}.title` }); }));
-  cfg.bigWins.slice(0, 5).forEach(t => add("09", "bigwin", t.name, t.name, {}, () => bigWinElements(t)));
+  cfg.bigWins.slice(0, 5).forEach(t => add("09", "bigwin", t.name, t.name, cfg.styles.bigWin === "fullscreen" ? { fullscreen: true } : {}, () => bigWinElements(t)));
   return list;
 }
 /* All elements of a screen, with final boxes: { base: [...], overlay: [...] } */
@@ -952,7 +1054,11 @@ function drawScreen(ctx, screen) {
   const sc = sceneOf(screen);
   drawBackground(ctx);
   drawElements(ctx, sc.base);
-  if (sc.overlay.length) { dim(ctx); drawElements(ctx, sc.overlay); }
+  if (sc.overlay.length) {
+    if (screen.base && screen.base.fullscreen) drawBackground(ctx, true);   // full-screen big win hides the game and the ribbon
+    else dim(ctx);
+    drawElements(ctx, sc.overlay);
+  }
   return sc;
 }
 /* Base scene on its own (used by checks). */
@@ -1148,7 +1254,10 @@ function buildForm() {
     field("Intro extra line", `freeGames.${fi}.introExtraLine`),
     field("Outro win amount", `freeGames.${fi}.outroWin`, "number", { step: "0.01" }),
     field("Multiplier meter", `freeGames.${fi}.meter`, "checkbox"),
-    field("Meter value (×)", `freeGames.${fi}.meterValue`, "number")
+    field("Meter value (×)", `freeGames.${fi}.meterValue`, "number"),
+    field("Outro title", `freeGames.${fi}.outroTitle`, "text", { placeholder: cfg.styles.outro === "amountPlate" ? "TOTAL WIN" : "CONGRATULATIONS" }),
+    field("Feature card screen", `freeGames.${fi}.featureCard`, "checkbox", { rebuild: true }),
+    cfg.freeGames[fi].featureCard ? field("Card lines (one per | )", `freeGames.${fi}.cardLines`, "text", { fmt: v => v.join(" | "), parse: v => v.split("|").map(x => x.trim()).filter(Boolean).slice(0, 6) }) : null
   ] : [];
   const bNames = buyables().map(f => f.name);
   F.appendChild(fs("Free games and buy feature", [fgPick, ...fgFieldsEl,
@@ -1187,6 +1296,15 @@ function buildForm() {
   const tPick = picker("Tier", "tier", cfg.bigWins.map(t => t.name), cfg.bigWins.length < 5 ? () => { const used = cfg.bigWins.map(t => slug(t.name)); let n = 1; while (used.includes(slug("NEW TIER " + n))) n++; cfg.bigWins.push({ name: "NEW TIER " + n, multiplier: 100 }); } : null, i => cfg.bigWins.splice(i, 1));
   const ti = formPick.tier, tEls = cfg.bigWins[ti] ? [field("Name", `bigWins.${ti}.name`, "text", { rebuildOnChange: true }), field("Multiplier × bet", `bigWins.${ti}.multiplier`, "number")] : [];
   F.appendChild(fs("Big wins", [tPick, ...tEls], "Up to 5 tiers. Amount shown = multiplier × base bet."));
+
+  const SL = { plates: "Plates over the game", fullscreen: "Full screen, no ribbon", banner: "Banner over the game", panel: "Panel", plaque: "Congratulations + plaque", amountPlate: "Title + amount plate (bonus outro)", count: "1 / n + total win", spinsLeft: "Free spins left n", lastSpin: "Last free spin", message: "FREE SPINS message", winAndSpins: "WIN + free spins left" };
+  const styleSel = (label, key) => { const w = field(label, "styles." + key, "select", { options: STYLE_OPTS[key], rebuild: true }); w.querySelectorAll("option").forEach(o => o.textContent = SL[o.value] || o.value); return w; };
+  F.appendChild(fs("Screen styles", [
+    styleSel("Big win", "bigWin"), styleSel("Free game intro", "intro"), styleSel("Free game outro", "outro"),
+    styleSel("Free spins panel", "fgPanel"), styleSel("Free game ribbon", "fgRibbon"),
+    field("Feature active screen", "featureActive.enabled", "checkbox", { rebuild: true }),
+    cfg.featureActive.enabled ? field("Feature active banner", "featureActive.label") : null
+  ], "Looks taken from the reference games. Every style stays grey and editable."));
 
   F.appendChild(fs("Bottom ribbon", [
     field("Message", "ribbon.message"),
@@ -1228,6 +1346,10 @@ function normalise(c) {
   c.multiplierTube.values = cut(c.multiplierTube.values, 5, "multiplier tube values");
   c.winSummary.rows = cut(c.winSummary.rows, 3, "win summary rows");
   if (!["top-center", "top-left", "top-right", "right-side"].includes(c.logo.position)) c.logo.position = "top-center";
+  const pick = (v, list) => list.includes(v) ? v : list[0];
+  c.styles.bigWin = pick(c.styles.bigWin, STYLE_OPTS.bigWin); c.styles.intro = pick(c.styles.intro, STYLE_OPTS.intro); c.styles.outro = pick(c.styles.outro, STYLE_OPTS.outro);
+  c.styles.fgPanel = pick(c.styles.fgPanel, STYLE_OPTS.fgPanel); c.styles.fgRibbon = pick(c.styles.fgRibbon, STYLE_OPTS.fgRibbon);
+  (c.freeGames || []).forEach(f => { f.featureCard = !!f.featureCard; f.cardLines = (Array.isArray(f.cardLines) ? f.cardLines : []).map(String).filter(l => l.trim()).slice(0, 6); if (typeof f.outroTitle !== "string") f.outroTitle = ""; });
   ["buyFeature", "confirmBuy"].forEach(k => { if (typeof c.popupTitles[k] !== "string" || !c.popupTitles[k].trim()) c.popupTitles[k] = DEFAULT_CONFIG.popupTitles[k]; });
   const O = c.layoutOverrides && typeof c.layoutOverrides === "object" ? c.layoutOverrides : {};
   c.layoutOverrides = { all: O.all && typeof O.all === "object" ? O.all : {}, screens: O.screens && typeof O.screens === "object" ? O.screens : {} };
@@ -1253,12 +1375,16 @@ const SCREEN_ICONS = {
   outro: SVG('<path d="M10 4h12v8a6 6 0 0 1-12 0z"/><path d="M10 7H5v2a4 4 0 0 0 5 4M22 7h5v2a4 4 0 0 1-5 4"/><path d="M16 18v5M11 28h10M13 23h6v5h-6z"/>'),
   rebuy: SVG('<path d="M26 10a11 11 0 0 0-19-2l-2 3M6 22a11 11 0 0 0 19 2l2-3"/><path d="M5 5v6h6M27 27v-6h-6"/>'),
   bet: SVG('<ellipse cx="16" cy="8" rx="10" ry="4"/><path d="M6 8v6c0 2.2 4.5 4 10 4s10-1.8 10-4V8M6 14v6c0 2.2 4.5 4 10 4s10-1.8 10-4v-6"/>'),
+  card: SVG('<rect x="6" y="3" width="20" height="26" rx="3"/><path d="M11 10h10M11 16h10M11 22h6"/>'),
+  active: SVG('<rect x="3" y="10" width="26" height="12" rx="6"/><circle cx="23" cy="16" r="4" fill="currentColor"/>'),
   bigwin: SVG('<path d="M16 2v5M16 25v5M2 16h5M25 16h5M6 6l3.5 3.5M22.5 22.5L26 26M26 6l-3.5 3.5M9.5 22.5L6 26"/><circle cx="16" cy="16" r="5.5"/>'),
 };
 function screenKind(s) {
   const f = s.file, name = s.label.slice(3).replace(/^[^:]*:\s*/, "");
   if (f === "base") return { icon: "base", type: "Base game", name: "Main screen" };
   if (f === "buy-feature-popup") return { icon: "buyPopup", type: "Buy popup", name: buyables().length + " features" };
+  if (f.startsWith("feature-card")) return { icon: "card", type: "Feature card", name };
+  if (f === "feature-active") return { icon: "active", type: "Feature active", name: cfg.featureActive.label };
   if (f.startsWith("confirm-buy")) return { icon: "confirm", type: "Confirm buy", name };
   if (f.startsWith("freegame-intro")) return { icon: "intro", type: "FG intro", name };
   if (f.startsWith("freegame-outro")) return { icon: "outro", type: "FG outro", name };
@@ -1461,7 +1587,8 @@ function handlesOf(b) {
 }
 function hitTest(p) {
   // topmost first: popup parts, popup, then the base scene
-  const order = [...(currentScene ? currentScene.overlay : []).slice().reverse(), ...(currentScene ? currentScene.base : []).slice().reverse()];
+  const covered = currentScene && currentScene.screen.base && currentScene.screen.base.fullscreen;   // full-screen big win hides the game
+  const order = [...(currentScene ? currentScene.overlay : []).slice().reverse(), ...(currentScene && !covered ? currentScene.base : []).slice().reverse()];
   return order.find(e => e.selectable && !e.hidden && inBox(p, e.box)) || null;
 }
 

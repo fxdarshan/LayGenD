@@ -684,14 +684,14 @@ Darshan approved the whole proposal built from references ref14 to ref62, plus t
 | 9 | Reset button (↺) on every adjusted element, top-right outside the corner; red = all screens edit, orange = this screen edit | E | done |
 | - | Screen list: icon + bold screen type + feature name instead of tiny images (Darshan, 2026-12-01: thumbnails were unreadable) | E | done |
 | - | Bottom UI clearly apart from game art: solid near-black band, bright top edge, zone dividers; in the editor an orange dashed outline and a "BOTTOM UI / fixed system bar" tag in the bleed (not exported) | E | done |
-| 1 | Full-screen big win style: no ribbon, title at top, amount plate centre | F | planned |
-| 10 | Banner big win style over the dimmed game (e.g. GIGANTIC WIN) | F | planned |
-| 4 | Intro / outro as a plaque: CONGRATULATIONS! above a framed plaque, press anywhere | F | planned |
-| 2 | Free spins panel style "FREE SPINS LEFT n" / "LAST FREE SPIN" | F | planned |
-| 3 | Free game ribbon shows WIN and FREE SPINS LEFT | F | planned |
-| 11 | FEATURE / BONUS ACTIVE state screen | F | planned |
-| 13 | Feature intro card with a list of lines | F | planned |
-| 14 | Bonus outro with an amount plate | F | planned |
+| 1 | Full-screen big win style (`styles.bigWin = "fullscreen"`): the game and bottom UI are covered by the background with faint rays; tier name at the top, amount plate in the centre, "nx BET", press anywhere. The hidden game cannot be selected | F | done |
+| 10 | Banner big win style (`"banner"`): a band with ribbon tails across the safe area over the dimmed game, tier name inside, amount plate below | F | done |
+| 4 | Plaque intro / outro (`styles.intro` / `styles.outro = "plaque"`): CONGRATULATIONS! above a framed plaque with corner studs: YOU HAVE WON / 10 / FREE SPINS, or YOU HAVE WON / $x / IN n FREE SPINS; press anywhere below. Plaque parts scale with the plaque | F | done |
+| 2 | Free spins panel (`styles.fgPanel`): "1 / n" (default), "FREE SPINS LEFT n", or "LAST FREE SPIN"; TOTAL WIN stays below | F | done |
+| 3 | Free game ribbon (`styles.fgRibbon = "winAndSpins"`): "WIN $0.00" over "FREE SPINS LEFT n" instead of "FREE SPINS" | F | done |
+| 11 | Feature active screen (`featureActive.enabled`, label editable): base game with the first bet group switched ON and highlighted, ribbon message = the label (e.g. BONUS ACTIVE). Screen 07_feature-active | F | done |
+| 13 | Feature card (`freeGames[i].featureCard`, `cardLines` up to 6): popup with the feature name and one bulleted line per rule, press anywhere. Screen 04_feature-card_{feature}, before the intro | F | done |
+| 14 | Bonus outro (`styles.outro = "amountPlate"`): title (per free game `outroTitle`, default TOTAL WIN) over a big amount plate and "IN n FREE SPINS". `outroTitle` also replaces CONGRATULATIONS in the other outro styles | F | done |
 | 12 | Jackpot labels with chests | G | planned |
 | 7 | Row of banner slots above the grid | G | planned |
 | 15 | Splash screen: mascot, logo, tagline, play button, volatility badge, don't-show checkbox | G | planned |

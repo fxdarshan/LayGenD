@@ -54,6 +54,9 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
     ['03_confirm-buy_free-spins', 'modal', { w: 0.6, h: 0.6 }],
     ['03_confirm-buy_free-spins', 'plate', { w: 0.5, h: 0.6 }, { freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true }] }],   // one buyable: side plate
     ['08_bet-popup_special-bets', 'modal', { w: 0.6, h: 0.6 }],
+    ['04_freegame-intro_free-spins', 'plaque', { w: 0.45, h: 0.6 }, { styles: { intro: 'plaque' } }],   // release F plaque
+    ['06_freegame-outro_free-spins', 'plaque', { w: 0.4, h: 0.5 }, { styles: { outro: 'plaque' } }],
+    ['04_feature-card_free-spins', 'modal', { w: 0.5, h: 0.7 }, { freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true, featureCard: true, cardLines: ['Land 3 or more scatters to win free spins', 'Multipliers add up'] }] }],
   ];
   for (const [key, pid, size, cfg] of shrinkCases) {
     const r = await spill(cfg || {}, key, pid, size);
@@ -137,6 +140,35 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(cards.some(c => /Buy popup/i.test(c.ty)) && cards.some(c => /Big win/i.test(c.ty)), 'screen list names the screen types');
   const band = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2500; c.height = 999; LayGenD.render(c, LayGenD.screens()[0], false); const g = c.getContext('2d'); const top = g.getImageData(361 + 900, 879 + 1, 1, 1).data, mid = g.getImageData(361 + 700, 879 + 100, 1, 1).data; return { top: [...top], mid: [...mid] }; });
   check(band.top[0] > 180 && band.mid[0] < 40 && band.mid[3] === 255, 'bottom UI is a solid band with a bright top edge ' + JSON.stringify(band));
+
+  // Release F: screen styles from the reference games
+  const F = await page.evaluate(() => {
+    const L = LayGenD, out = {};
+    const run = (name, cfg, key) => { L.loadConfig(cfg); L.sweep(); const keys = L.screens().map(s => s.key), b = L.sceneBoxes(key); out[name] = { has: keys.includes(key), ids: b ? b.overlay.map(e => e.id) : [], e: L.errors(), w: L.warnings() }; };
+    run('bwFull', { styles: { bigWin: 'fullscreen' } }, '09_bigwin_mega-win');
+    run('bwBanner', { styles: { bigWin: 'banner' } }, '09_bigwin_mega-win');
+    run('introPlaque', { styles: { intro: 'plaque' } }, '04_freegame-intro_free-spins');
+    run('outroPlaque', { styles: { outro: 'plaque' } }, '06_freegame-outro_free-spins');
+    run('outroAmount', { styles: { outro: 'amountPlate' } }, '06_freegame-outro_free-spins');
+    run('card', { freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true, featureCard: true, cardLines: ['A', 'B', 'C'] }] }, '04_feature-card_free-spins');
+    run('active', { featureActive: { enabled: true, label: 'Bonus active' } }, '07_feature-active');
+    L.loadConfig({ styles: { bigWin: 'fullscreen' } });
+    const c = document.createElement('canvas'); c.width = 2500; c.height = 999; L.render(c, L.screens().find(s => s.key === '09_bigwin_mega-win'), false);
+    out.fullTop = [...c.getContext('2d').getImageData(361 + 900, 880, 1, 1).data];
+    L.loadConfig({ featureActive: { enabled: true } }); out.betOn = L.leftItems({ featureActive: true }).find(i => i.type === 'bet').on;
+    L.loadConfig({ styles: { fgPanel: 'nope', bigWin: 42 } }); out.badStyles = L.config.styles;
+    L.loadConfig({});
+    return out;
+  });
+  for (const k of ['bwFull', 'bwBanner', 'introPlaque', 'outroPlaque', 'outroAmount', 'card', 'active']) check(F[k].has && !F[k].e.length && !F[k].w.length, `release F ${k}: screen made with no problems ${JSON.stringify(F[k])}`);
+  check(F.bwFull.ids.includes('overlay.title') && F.bwFull.ids.includes('overlay.amountPlate'), 'full-screen big win: title and amount plate');
+  check(F.fullTop[0] < 150, 'full-screen big win hides the bottom UI band ' + F.fullTop);
+  check(F.bwBanner.ids.includes('overlay.banner'), 'banner big win has a banner');
+  check(F.introPlaque.ids.includes('plaque') && F.introPlaque.ids.includes('plaque.value'), 'intro plaque parts');
+  check(F.outroAmount.ids.includes('overlay.amountPlate'), 'bonus outro has an amount plate');
+  check(F.card.ids.filter(i => i.startsWith('modal.line.')).length === 3, 'feature card shows one line per rule');
+  check(F.betOn === true, 'feature active switches the first bet group on');
+  check(F.badStyles.fgPanel === 'count' && F.badStyles.bigWin === 'plates', 'unknown styles fall back to the defaults');
 
   // grid size templates (Darshan, 2026-12-01): 3x3, 5x3, 5x5, 6x6, 7x7, 8x8, each clean and inside the safe area
   const opts = await page.evaluate(() => [...document.querySelectorAll('#templatePick optgroup[label="Grid size"] option')].map(o => o.textContent));
