@@ -1,16 +1,27 @@
 <title>LayGenD</title>
 <style>
-  :root { --bg:#14161c; --panel:#1d2029; --line:#2e3240; --text:#e6e8ee; --muted:#9097a8; --accent:#f2c230; --err:#ff6b6b; color-scheme: dark; }
+  :root { --bg:#101218; --panel:#181b23; --panel2:#1f2330; --line:#2a2f3d; --text:#e8eaf0; --muted:#8e95a8; --accent:#f2c230; --blue:#4c6ef5; --err:#ff6b6b; --warn:#ffb347; color-scheme: dark; }
   #notice { padding:6px 10px; border-radius:6px; background:var(--panel); border:1px solid var(--line); color:var(--text); }
   #notice.err { color:var(--err); }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { display:flex; align-items:center; gap:16px; padding:10px 16px; border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0; letter-spacing:.5px; }
+  header { display:flex; align-items:center; gap:14px; padding:8px 14px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; letter-spacing:.5px; display:flex; align-items:center; gap:8px; }
+  header h1 .logo { width:22px; height:22px; border-radius:6px; background:linear-gradient(135deg, var(--accent), #c98f00); display:inline-block; }
+  header .spacer { flex:1; }
+  header .group { display:flex; gap:6px; align-items:center; }
+  header .sep { width:1px; height:24px; background:var(--line); }
   header .sub { color:var(--muted); font-size:12px; }
-  main { display:grid; grid-template-columns: 380px 1fr; height: calc(100vh - 49px); }
+  main { display:grid; grid-template-columns: 370px 1fr; height: calc(100vh - 51px); }
   #form { overflow:auto; padding:12px 14px 40px; border-right:1px solid var(--line); background:var(--panel); }
-  #preview { overflow:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  #preview { overflow:auto; padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+  #preview > * { flex-shrink:0; }
+  #stageWrap { overflow:auto; border:1px solid var(--line); border-radius:8px; background:#07080b; max-height:72vh; }
+  #stageWrap.fit { overflow:hidden; max-height:none; }
+  .zoom { display:inline-flex; gap:2px; align-items:center; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .zoom button { padding:3px 8px; border:0; background:transparent; }
+  .zoom button.on { background:var(--blue); }
+  .zoom span { min-width:44px; text-align:center; color:var(--muted); font-size:12px; }
   fieldset { border:1px solid var(--line); border-radius:8px; margin:0 0 12px; padding:8px 10px 10px; }
   legend { color:var(--accent); font-weight:600; padding:0 4px; }
   details.sec { border:1px solid var(--line); border-radius:8px; margin:0 0 8px; background:rgba(255,255,255,.02); }
@@ -27,15 +38,24 @@
   input[type=checkbox] { width:auto; }
   input[type=color] { padding:0; height:26px; }
   textarea { font:12px/1.35 ui-monospace, Menlo, Consolas, monospace; min-height:220px; }
-  button { background:#2b3040; color:var(--text); border:1px solid #3c4255; border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
-  button:hover { background:#353b4f; }
-  button.primary { background:#3b5bdb; border-color:#4c6ef5; }
+  button { background:var(--panel2); color:var(--text); border:1px solid #363c4e; border-radius:7px; padding:6px 11px; font:inherit; cursor:pointer; transition:background .12s, border-color .12s; }
+  button:hover { background:#2a3042; border-color:#4a5268; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+  button.primary { background:#3b5bdb; border-color:var(--blue); font-weight:600; }
+  button.primary:hover { background:#4263eb; }
+  button.ghost { background:transparent; border-color:transparent; }
+  button.ghost:hover { background:var(--panel2); border-color:var(--line); }
   .row { display:flex; gap:6px; flex-wrap:wrap; }
   .item { border:1px dashed var(--line); border-radius:6px; padding:6px 8px; margin:6px 0; }
   .item .head { display:flex; justify-content:space-between; align-items:center; color:var(--text); }
   .hint { color:var(--muted); font-size:12px; margin:4px 0; }
-  #tabs { display:flex; gap:6px; flex-wrap:wrap; }
-  #tabs button.active { background:#3b5bdb; border-color:#4c6ef5; }
+  #tabs { display:flex; gap:8px; overflow-x:auto; padding:2px 2px 6px; scrollbar-width:thin; }
+  #tabs .thumb { flex:0 0 auto; width:150px; padding:4px; display:flex; flex-direction:column; gap:4px; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  #tabs .thumb canvas { width:142px; height:57px; border-radius:4px; background:#000; display:block; }
+  #tabs .thumb span { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #tabs .thumb b { color:var(--accent); font-weight:700; margin-right:4px; }
+  #tabs .thumb.active { border-color:var(--blue); box-shadow:0 0 0 2px rgba(76,110,245,.45); }
+  #tabs .thumb.active span { color:var(--text); }
   #inspector { border:1px solid var(--line); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; background:var(--panel); }
   #inspector label { display:inline-flex; align-items:center; gap:6px; margin:0; color:var(--text); white-space:nowrap; }
   #inspector label > span { flex:none; color:var(--muted); }
@@ -46,7 +66,7 @@
   #inspector select { width:auto; }
   #inspector.none #insBox, #inspector.none #insFields, #inspector.none #insScope { opacity:.4; pointer-events:none; }
   #stage { cursor:default; touch-action:none; }
-  #stage { width:100%; background:#000; border:1px solid var(--line); border-radius:6px; display:block; }
+  #stage { width:100%; background:#000; display:block; }
   #warnings { color:#ffb347; font-size:13px; }
   #warnings div::before { content:"⚠ "; }
   #warnings div.err { color:#ff6b6b; font-weight:600; }
@@ -57,21 +77,34 @@
   @media (max-width: 900px) { main { grid-template-columns:1fr; height:auto; } #form { border-right:0; } }
 </style>
 <header>
-  <h1>LayGenD</h1>
-  <span class="sub">Slot mockup generator · 2500 × 999 · safe area 1777 × 999 · placeholder art only</span>
+  <h1><span class="logo" aria-hidden="true"></span>LayGenD</h1>
+  <span class="sub">Slot mockup generator · 2500 × 999 · safe area 1777 × 999</span>
+  <span class="spacer"></span>
+  <span class="group">
+    <button id="btnUndo" class="ghost" title="Undo (Ctrl+Z)">↶ Undo</button>
+    <button id="btnRedo" class="ghost" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+  </span>
+  <span class="sep"></span>
+  <span class="group">
+    <button id="btnReshuffle" title="New random symbols, same layout">⟳ Reshuffle</button>
+    <button id="btnDownload" class="primary" title="Save the screen you are looking at">⤓ Download screen</button>
+    <button id="btnZip" class="primary" title="Save every screen as one ZIP">⤓ Download all (ZIP)</button>
+  </span>
 </header>
 <main>
   <section id="form"></section>
   <section id="preview">
-    <div class="toolbar">
-      <label><input type="checkbox" id="ovPreview" checked> Safe area overlay (preview)</label>
-      <button id="btnReshuffle">Reshuffle</button>
-      <button id="btnDownload" class="primary">Download this screen</button>
-      <button id="btnZip" class="primary">Download all screens (ZIP)</button>
-    </div>
     <div id="notice" role="status" hidden></div>
-    <div id="tabs"></div>
-    <canvas id="stage" width="2500" height="999"></canvas>
+    <div id="tabs" aria-label="Screens"></div>
+    <div class="toolbar">
+      <b id="screenTitle"></b>
+      <span class="spacer" style="flex:1"></span>
+      <label><input type="checkbox" id="ovPreview" checked> Safe area overlay</label>
+      <span class="zoom" title="Zoom (Ctrl + mouse wheel also zooms)">
+        <button id="zFit" class="on">Fit</button><button id="zOut" title="Zoom out">−</button><span id="zLabel">Fit</span><button id="zIn" title="Zoom in">+</button><button id="z100">100%</button>
+      </span>
+    </div>
+    <div id="stageWrap" class="fit"><canvas id="stage" width="2500" height="999"></canvas></div>
     <div id="inspector">
       <div class="toolbar">
         <b>Edit</b>
@@ -92,8 +125,6 @@
         <button id="insCentreV" title="Centre vertically in its container (V)">Centre ↕</button>
         <button id="insReset">Reset element</button>
         <button id="insResetAll">Reset all edits</button>
-        <button id="btnUndo" title="Ctrl+Z">Undo</button>
-        <button id="btnRedo" title="Ctrl+Shift+Z">Redo</button>
       </div>
       <div class="toolbar" id="insFields"></div>
       <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other (pink: elements, green: container edges, yellow: container centre, which pulls hardest); hold Alt to move freely. Centre ↔ / Centre ↕ (keys C / V) centre the selection in its container. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
@@ -1107,8 +1138,20 @@ let sweepTimer = 0;
 function refresh() {
   const list = screens();
   if (!list.find(s => s.id === currentScreen)) currentScreen = list[0].id;
-  const tabs = $("#tabs"); tabs.innerHTML = "";
-  list.forEach(s => { const b = btn(s.label, () => { currentScreen = s.id; selectedId = null; refresh(); }); if (s.id === currentScreen) b.className = "active"; tabs.appendChild(b); });
+  const tabs = $("#tabs"), want = list.map(s => s.id).join("|");
+  if (tabs.dataset.ids !== want) {   // rebuild the strip only when the screen list changes
+    tabs.dataset.ids = want; tabs.innerHTML = "";
+    list.forEach(s => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "thumb"; b.dataset.id = s.id; b.title = s.label;
+      const c = document.createElement("canvas"); c.width = 284; c.height = 114;
+      const t = document.createElement("span"); t.innerHTML = `<b>${s.nn}</b>`; t.appendChild(document.createTextNode(s.label.slice(3)));
+      b.append(c, t); b.onclick = () => { currentScreen = s.id; selectedId = null; refresh(); };
+      tabs.appendChild(b);
+    });
+  }
+  tabs.querySelectorAll(".thumb").forEach(b => b.classList.toggle("active", b.dataset.id === currentScreen));
+  const cur = list.find(s => s.id === currentScreen); $("#screenTitle").textContent = cur ? cur.label : "";
+  const act = tabs.querySelector(".thumb.active"); if (act && act.scrollIntoView) act.scrollIntoView({ block: "nearest", inline: "nearest" });
   renderStage();
   // the full check over every screen is debounced so editing stays responsive
   clearTimeout(sweepTimer); sweepTimer = setTimeout(sweep, 150);
@@ -1134,7 +1177,11 @@ function sweep() {
   warnings = new Set(); errors = new Set();
   // collect warnings across all screens so problems on any screen are visible
   if (!sweep.canvas) { sweep.canvas = document.createElement("canvas"); sweep.canvas.width = W; sweep.canvas.height = H; }
-  list.forEach(s => render(sweep.canvas, s, false));
+  list.forEach(s => {
+    render(sweep.canvas, s, false);
+    const th = document.querySelector(`#tabs .thumb[data-id="${s.id}"] canvas`);   // filmstrip thumbnail of every screen
+    if (th) { const g = th.getContext("2d"); g.clearRect(0, 0, th.width, th.height); g.drawImage(sweep.canvas, 0, 0, W, H, 0, 0, th.width, th.height); }
+  });
   checkStaleOverrides(list);
   checkConfig();
   renderStage();
@@ -1144,6 +1191,24 @@ function sweep() {
 }
 
 $("#ovPreview").onchange = refresh;
+/* Zoom: Fit (default) or a fixed scale of the 2500 x 999 canvas, scrolled inside its frame. */
+let zoom = 0;   // 0 = fit
+const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2];
+function setZoom(z) {
+  zoom = z; const wrap = $("#stageWrap");
+  wrap.classList.toggle("fit", !z); stage.style.width = z ? Math.round(W * z) + "px" : "100%";
+  $("#zLabel").textContent = z ? Math.round(z * 100) + "%" : "Fit";
+  $("#zFit").classList.toggle("on", !z); $("#z100").classList.toggle("on", z === 1);
+  renderStage();
+}
+function zoomStep(dir) {
+  const cur = zoom || stage.getBoundingClientRect().width / W;
+  const next = dir > 0 ? ZOOMS.find(z => z > cur + 0.001) : [...ZOOMS].reverse().find(z => z < cur - 0.001);
+  if (next) setZoom(next);
+}
+$("#zFit").onclick = () => setZoom(0); $("#z100").onclick = () => setZoom(1);
+$("#zIn").onclick = () => zoomStep(1); $("#zOut").onclick = () => zoomStep(-1);
+$("#stageWrap").addEventListener("wheel", ev => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); zoomStep(ev.deltaY < 0 ? 1 : -1); }, { passive: false });
 $("#btnReshuffle").onclick = () => { cfg.seed = Math.floor(Math.random() * 1e9); onChange(true); };
 $("#btnDownload").onclick = async () => { const s = screens().find(s => s.id === currentScreen); saveBlob(await renderToBlob(s), fileName(s)); };
 $("#btnZip").onclick = downloadAll;

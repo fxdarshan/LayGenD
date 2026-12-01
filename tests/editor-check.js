@@ -189,6 +189,16 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   const md = await box('02_buy-feature-popup', 'modal'), cd = await box('02_buy-feature-popup', 'modal.card.0');
   check(Math.abs(cd.x + cd.w / 2 - (md.x + md.w / 2)) <= 1, 'C key centres a popup part in its popup');
 
+  // 15. zoom and filmstrip (ux-improvements 4, 5)
+  await page.click('#z100'); await settle();
+  check(Math.round((await page.locator('#stage').boundingBox()).width) === 2500, 'zoom 100% shows the canvas at 2500 px');
+  await page.click('#zFit'); await settle();
+  check((await page.locator('#stage').boundingBox()).width < 2500, 'Fit returns to the fitted view');
+  const thumbs = await page.locator('#tabs .thumb').count(), nScreens = await page.evaluate(() => LayGenD.screens().length);
+  check(thumbs === nScreens, `one filmstrip thumbnail per screen (${thumbs} / ${nScreens})`);
+  await page.locator('#tabs .thumb').nth(1).click(); await settle();
+  check(await page.evaluate(() => document.querySelector('#tabs .thumb.active') === document.querySelectorAll('#tabs .thumb')[1]), 'clicking a thumbnail opens that screen');
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);
