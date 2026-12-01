@@ -118,12 +118,11 @@ Let `N` be the number of buyable free game features configured.
 |---|---|
 | 0 | No buy button |
 | 1 | One button: "Buy {feature name}" with its price, for example "BUY FREE SPINS $200.00" |
-| 2 | **Two separate buttons, each with its own price, stacked vertically (one above the other, never side by side).** For example "BUY FREE SPINS $200.00" above "BUY SUPER FREE SPINS $500.00" (or "BUY FREE SPINS 2"). Clicking one goes straight to the Confirm Buy popup for that feature. |
-| 3 or more | **One single button** "BUY FEATURE / N OPTIONS". It opens the Buy Feature popup listing all options. |
+| 2 or more | **One single button** "BUY FEATURE / N OPTIONS". It opens the Buy Feature popup listing all options, and each option has its own Confirm Buy popup. |
 
 Prices are calculated as `price multiplier x base bet` (for example 100x at $2.00 bet = $200.00) and shown with the currency format from the inputs.
 
-Note: `ref03_5x4_buy_feature_popup.png` shows a 2 option game using a single "Buy Features 2 options" button and popup. That is the reference game's own behaviour. **For LayGenD the rule above wins**: 2 features always means two stacked priced buttons.
+Update 2026-12-01 (Darshan, decision card "Always popup for 2"): 2 features now also use the single button and popup, as in `ref03_5x4_buy_feature_popup.png`. This replaces the earlier rule of two stacked priced buttons for N = 2.
 
 ### 6.2 Re-buy
 

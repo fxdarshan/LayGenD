@@ -11,7 +11,7 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 
 - Left: config form in collapsible sections (one open at a time; free games, bet groups and big win tiers are picked from a dropdown), plus Import / Export JSON and a raw JSON editor.
 - Top bar: Problems badge, Shortcuts (?), Undo / Redo, Reshuffle, "Download screen" and "Download screens…" (pick screens, format and options; saved as one ZIP).
-- Right: screen thumbnails, live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
+- Right: the screen list (an icon and bold name per screen), live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
 
 ## What it produces
 
@@ -19,7 +19,7 @@ Grey wireframe mockups (shades of grey, grey gradient background, system fonts),
 
 01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x by default, max 5 tiers)
 
-Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Usability plan: [ux-improvements.md](ux-improvements.md). Edge cases and their status: [edge-cases.md](edge-cases.md), checked by `node tests/edge-check.js`.
+Rules enforced: safe area, fixed ribbon, buy feature rule (1 priced button; 2 or more: one BUY FEATURE / N OPTIONS button, a popup and a Confirm Buy per feature), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Usability plan: [ux-improvements.md](ux-improvements.md). Edge cases and their status: [edge-cases.md](edge-cases.md), checked by `node tests/edge-check.js`.
 
 ## Editing by hand
 

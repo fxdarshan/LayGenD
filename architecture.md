@@ -195,7 +195,7 @@ All boxes are `{x, y, w, h}` in **safe area coordinates** (origin top-left of th
 ### 6.3 Grid sizing
 
 - Frame padding 14 px.
-- Fixed grids (5x3, 5x4, 6x5, custom): square cells, `cell = min(innerW / cols, innerH / rows)`.
+- Fixed grids (5x3, 5x4, 5x5, 6x5, custom): square cells, `cell = min(innerW / cols, innerH / rows)`.
 - 7 column variable: reel width `min(innerW / 7, innerH / 4.2)`; every reel uses the full inner height, split equally between its rows.
 - Frame is centred in the (adjusted) grid area.
 - Warning if any cell side is below 60 px (PS 9).
@@ -294,8 +294,8 @@ Screens follow the flow in decision 4: Base game > Buy feature > Free game intro
 | # | Screen | Exists when | One image per | Composition |
 |---|---|---|---|---|
 | 01 | Base game | always | config | base scene |
-| 02 | Buy Feature popup | N >= 3 | config | base, dim, Buy Feature modal |
-| 03 | Confirm Buy | N >= 1 | N = 1 or 2: each side button. N >= 3: one image, using the first buyable feature (Q6) | N >= 3: base, dim, Confirm modal (back, X, card, CANCEL / YES). N = 1 or 2: base with ribbon centre = Total Bet, dim, price plate with X / check |
+| 02 | Buy Feature popup | N >= 2 | config | base, dim, Buy Feature modal (title editable) |
+| 03 | Confirm Buy | N >= 1 | each buyable feature | N >= 2: base, dim, Confirm modal (back, X, card, CANCEL / YES; title editable). N = 1: base with ribbon centre = Total Bet, dim, price plate with X / check |
 | 04 | Free game intro | per free game | free game | base, dim, intro overlay |
 | 05 | Free game (in play) | per free game | free game | free game scene (8.4) |
 | 06 | Free game outro | per free game | free game | free game scene, dim, outro overlay |
@@ -312,7 +312,7 @@ Title "BUY FEATURE", close X top-right, one card per buyable feature (name, pric
 ### 8.2 Confirm Buy (03)
 
 - From popup (N >= 3, decision 6): modal with back arrow, "CONFIRM BUY", close X, the chosen feature card, CANCEL and YES.
-- From side button (N = 1 or 2): large plate "BUY {FEATURE}" with price, X and check buttons below it, and "TOTAL BET  -  $value  +" in place of the ribbon message.
+- From the side button (N = 1): large plate "BUY {FEATURE}" with price, X and check buttons below it, and "TOTAL BET  -  $value  +" in place of the ribbon message.
 
 ### 8.3 Free game intro (04)
 
@@ -415,7 +415,7 @@ The buy feature rule (PS 6.1) is derived from `N` only and cannot be overridden.
 | Every screen of every test config is exactly 2500 x 999, PNG and JPG | AC 1 |
 | All layout boxes of every screen lie inside 0..1777 x 0..999 | AC 2 |
 | Ribbon region pixels identical across base scene screens of one config | AC 3 |
-| N = 2: two buy buttons stacked (same x, different y), no Buy Feature popup screen. N = 4: one N OPTIONS button, popup with 4 cards. Re-buy price equals buy price | AC 4 |
+| N = 2: one BUY FEATURE / 2 OPTIONS button, popup with 2 cards, a Confirm Buy per feature. N = 4: popup with 4 cards, 4 Confirm Buys. Re-buy price equals buy price | AC 4 |
 | Price text equals `priceMultiplier x baseBet` formatted | AC 5 |
 | Four logo positions; right side has no mascot box | AC 6 |
 | Each grid type renders; same seed twice gives identical data URLs | AC 7 |
@@ -666,5 +666,35 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 | Text overflowed a resized popup; all text should auto adjust | 17: popup parts move and scale with a resized popup; every text drawer fits both width and height of its box (down to 6 px with a warning); bet controls scale as a whole. See edge-cases.md 13 |
 | Fix all edge case gaps | 11: duplicate free game, tier or bet group names are an error; numbers clamped (spins >= 1, money >= 0) with warnings for 0; empty bet group warning; file names keep letters of any script; cut-down imports warn. See edge-cases.md |
 | Snapping to edge, mid, top, bottom; centre when nothing to snap | 17: snap lines from the safe area, play area, container and other elements; the container centre pulls hardest; Centre buttons and C / V keys. See ux-improvements.md |
-| More user friendly, functionally and visually | 9: top bar, screen thumbnails, zoom, problems panel, templates, shortcuts help, autosave (per browser), export dialog. See ux-improvements.md |
+| More user friendly, functionally and visually | 9: top bar, screen list, zoom, problems panel, templates, shortcuts help, autosave (per browser), export dialog. See ux-improvements.md |
 | Mascot ran into the spin button | 6: mascot box height 740 (ends at y 800, above the spin button top at y 817) |
+
+## 20. Proposal items 1 to 17 and game types (Darshan: "go", 2026-12-01)
+
+Darshan approved the whole proposal built from references ref14 to ref62, plus two requests that came in during release E. Work ships in four releases; each one updates this table, runs the three check suites, republishes the team link and is reported in the thread.
+
+**Buy rule (decision card "Always popup for 2", 2026-12-01).** 1 buyable free game: one priced side button and a side Confirm Buy plate. 2 or more: one BUY FEATURE / N OPTIONS button, the Buy Feature popup, and one Confirm Buy popup per feature. Replaces the earlier "2 = two stacked buttons, 3+ = one confirm image" rule (Q6).
+
+| # | Item | Release | Status |
+|---|---|---|---|
+| 5 | Editable popup titles: `popupTitles.buyFeature`, `popupTitles.confirmBuy`, and `betGroups[i].title` (falls back to the group name), e.g. "SELECT A SPECIAL BET". Editable from the form and by clicking the title | E | done |
+| 6 | Top-left logo sits above the side buttons (320 x 190) and pushes them down (panel starts at y 205); gaps shrink first, then buttons scale | E | done |
+| 8 | 5x5 grid preset | E | done |
+| 9 | Reset button (↺) on every adjusted element, top-right outside the corner; red = all screens edit, orange = this screen edit | E | done |
+| - | Screen list: icon + bold screen type + feature name instead of tiny images (Darshan, 2026-12-01: thumbnails were unreadable) | E | done |
+| - | Bottom UI clearly apart from game art: solid near-black band, bright top edge, zone dividers; in the editor an orange dashed outline and a "BOTTOM UI / fixed system bar" tag in the bleed (not exported) | E | done |
+| 1 | Full-screen big win style: no ribbon, title at top, amount plate centre | F | planned |
+| 10 | Banner big win style over the dimmed game (e.g. GIGANTIC WIN) | F | planned |
+| 4 | Intro / outro as a plaque: CONGRATULATIONS! above a framed plaque, press anywhere | F | planned |
+| 2 | Free spins panel style "FREE SPINS LEFT n" / "LAST FREE SPIN" | F | planned |
+| 3 | Free game ribbon shows WIN and FREE SPINS LEFT | F | planned |
+| 11 | FEATURE / BONUS ACTIVE state screen | F | planned |
+| 13 | Feature intro card with a list of lines | F | planned |
+| 14 | Bonus outro with an amount plate | F | planned |
+| 12 | Jackpot labels with chests | G | planned |
+| 7 | Row of banner slots above the grid | G | planned |
+| 15 | Splash screen: mascot, logo, tagline, play button, volatility badge, don't-show checkbox | G | planned |
+| 17 | Loading screen: logo, progress bar, provider placeholder | G | planned |
+| 16 | Split-grid bonus game type: two grids, Bonus total / respins headers, multiplier markers | H | planned |
+| - | Game type setting: Standard / Multihold (2x2 free game grids, inactive grids locked, centre "N FREE SPINS" label) / Split-grid bonus | H | planned |
+

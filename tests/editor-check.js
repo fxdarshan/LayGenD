@@ -50,23 +50,23 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(await page.evaluate(() => LayGenD.editor.selected) === 'logo', 'dragged element is selected');
 
   // 2. this-screen-only edit of a single left button
-  const buy1Before = await box('01_base', 'left.buy.1');
+  const buy1Before = await box('01_base', 'left.bet.0');
   await scope('screen');
-  await dragBy('01_base', 'left.buy.0', 40, 300);
+  await dragBy('01_base', 'left.buyN', 40, 300);
   const o2 = await overrides();
-  check(o2.screens['01_base'] && o2.screens['01_base']['left.buy.0'], 'this-screen edit saved under the screen key');
-  const buyRebuy = await box('07_rebuy', 'left.buy.0'), buyBase = await box('01_base', 'left.buy.0');
+  check(o2.screens['01_base'] && o2.screens['01_base']['left.buyN'], 'this-screen edit saved under the screen key');
+  const buyRebuy = await box('07_rebuy', 'left.buyN'), buyBase = await box('01_base', 'left.buyN');
   check(Math.abs(buyRebuy.y - buyBase.y) > 100, 'this-screen edit does not change other screens');
-  const buy1After = await box('01_base', 'left.buy.1');
+  const buy1After = await box('01_base', 'left.bet.0');
   check(buy1After.y === buy1Before.y, 'other left buttons stay where they are');
   await scope('all');
 
   // 3. undo / redo
   const depth = await page.evaluate(() => LayGenD.editor.undoDepth());
   await page.click('#btnUndo'); await settle();
-  check(!((await overrides()).screens['01_base'] || {})['left.buy.0'], 'undo removes the last edit');
+  check(!((await overrides()).screens['01_base'] || {})['left.buyN'], 'undo removes the last edit');
   await page.click('#btnRedo'); await settle();
-  check(((await overrides()).screens['01_base'] || {})['left.buy.0'], 'redo restores it');
+  check(((await overrides()).screens['01_base'] || {})['left.buyN'], 'redo restores it');
   check(await page.evaluate(() => LayGenD.editor.undoDepth()) === depth, 'undo depth unchanged after undo + redo');
 
   // 4. resize the grid from its bottom-right handle
@@ -235,6 +235,20 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(await page.evaluate(() => LayGenD.config.gameName) === 'Autosave Test', 'autosave restores the last setup after a reload');
   await page.locator('#notice button', { hasText: 'Start fresh' }).click(); await settle();
   check(await page.evaluate(() => LayGenD.config.gameName) === 'Game Logo', 'Start fresh returns to the defaults');
+
+  // 18. reset button on adjusted elements (Darshan, 2026-12-01)
+  await load({}); await show('01_base');
+  const lg0 = await box('01_base', 'logo');
+  await dragBy('01_base', 'logo', -120, 30);
+  const lg1 = await box('01_base', 'logo');
+  check(lg1.x !== lg0.x, 'logo moved before reset');
+  const K = 11 * 2500 / (await page.locator('#stage').boundingBox()).width, HND = 12 * 2500 / (await page.locator('#stage').boundingBox()).width;
+  const rbp = await client(lg1.x + lg1.w + K * 0.7, Math.max(K + 2 * K / 11, lg1.y - K * 0.7));
+  await page.mouse.click(rbp.x, rbp.y); await settle();
+  const lg2 = await box('01_base', 'logo');
+  check(lg2.x === lg0.x && lg2.y === lg0.y, 'reset button puts the element back ' + JSON.stringify([lg0, lg2]));
+  check(!Object.keys((await overrides()).all).length, 'reset button removes the saved edit');
+  check(await page.evaluate(() => LayGenD.editor.undoDepth()) > 0, 'reset can be undone');
 
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();

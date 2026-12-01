@@ -107,8 +107,8 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | # | Screen | Rule | Status |
 |---|---|---|---|
 | 01 | Base game | always | Done |
-| 02 | Buy Feature popup | N >= 3 | Done |
-| 03 | Confirm Buy | N = 1 or 2: one per side button (price plate, X / check, Total Bet in ribbon). N >= 3: one image, first feature (modal with back, X, card, CANCEL / YES) | Done |
+| 02 | Buy Feature popup | N >= 2 (was N >= 3 until release E) | Done |
+| 03 | Confirm Buy | N = 1: side price plate, X / check, Total Bet in ribbon. N >= 2: one Confirm popup per feature (back, X, card, CANCEL / YES). Changed in release E | Done |
 | 04 | Free game intro | per free game; "PRESS ANYWHERE TO CONTINUE" small | Done |
 | 05 | Free game in play | per free game; "FREE SPINS 1 / n", "TOTAL WIN $0.00", ribbon "FREE SPINS" | Done |
 | 06 | Free game outro | per free game; `outroWin`; press anywhere small | Done |
@@ -263,6 +263,17 @@ Requests and changes: ARCH 19.
 | Five big win tiers: Nice Win, Mega Win, Superb, Sensational, Super Sensational (ARCH 8.7) | Done (multipliers awaiting OK) |
 
 Checks: `tests/render-check.js` and `tests/editor-check.js` pass, with new editor checks for the ribbon (selectable for its text, never moved) and the removed Game panel. Grey images change on purpose (new button sizes, darker bleed bands, meter), so the phase 8 pixel baseline no longer applies.
+
+## Phase 13: Proposal items 1 to 17 and game types (In progress, 2026-12-01)
+
+Darshan said "go" on the whole proposal (architecture 20). Four releases, each with docs, all three check suites, a republished team link and a short report.
+
+| Release | Items | Status |
+|---|---|---|
+| E | Reset button (9), always popup for 2 buyables, editable popup titles (5), 5x5 preset (8), top-left logo above the side buttons (6), readable screen list (icons + bold names), bottom UI band clearly marked | Done |
+| F | Big win styles (1, 10), intro / outro plaque (4), free spins left panel (2), free game ribbon (3), feature active state (11), feature intro card (13), bonus outro (14) | Planned |
+| G | Jackpot chests (12), banner slots (7), splash screen (15), loading screen (17) | Planned |
+| H | Game types: Standard / Multihold 2x2 / Split-grid bonus (16) | Planned |
 
 ---
 

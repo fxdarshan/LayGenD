@@ -50,12 +50,15 @@
   .item .head { display:flex; justify-content:space-between; align-items:center; color:var(--text); }
   .hint { color:var(--muted); font-size:12px; margin:4px 0; }
   #tabs { display:flex; gap:8px; overflow-x:auto; padding:2px 2px 6px; scrollbar-width:thin; }
-  #tabs .thumb { flex:0 0 auto; width:150px; padding:4px; display:flex; flex-direction:column; gap:4px; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
-  #tabs .thumb canvas { width:142px; height:57px; border-radius:4px; background:#000; display:block; }
-  #tabs .thumb span { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #tabs .thumb b { color:var(--accent); font-weight:700; margin-right:4px; }
-  #tabs .thumb.active { border-color:var(--blue); box-shadow:0 0 0 2px rgba(76,110,245,.45); }
-  #tabs .thumb.active span { color:var(--text); }
+  #tabs .thumb { flex:0 0 auto; width:196px; min-height:74px; padding:8px 10px; display:grid; grid-template-columns:40px 1fr; grid-template-rows:auto auto; column-gap:8px; align-items:center; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+  #tabs .thumb .ic { grid-row:1 / span 2; width:40px; height:40px; border-radius:8px; background:var(--panel2); display:grid; place-items:center; color:var(--text); }
+  #tabs .thumb .ic svg { width:28px; height:28px; }
+  #tabs .thumb .ty { font-size:14px; font-weight:800; letter-spacing:.01em; color:var(--text); text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #tabs .thumb .ty b { color:var(--accent); margin-right:5px; }
+  #tabs .thumb .nm { font-size:12px; font-weight:600; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:15px; }
+  #tabs .thumb.active { border-color:var(--blue); background:var(--panel2); box-shadow:0 0 0 2px rgba(76,110,245,.45); }
+  #tabs .thumb.active .ic { background:var(--blue); color:#fff; }
+  #tabs .thumb.active .nm { color:var(--text); }
   #inspector { border:1px solid var(--line); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; background:var(--panel); }
   #inspector label { display:inline-flex; align-items:center; gap:6px; margin:0; color:var(--text); white-space:nowrap; }
   #inspector label > span { flex:none; color:var(--muted); }
@@ -158,7 +161,7 @@
         <button id="insResetAll">Reset all edits</button>
       </div>
       <div class="toolbar" id="insFields"></div>
-      <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other (pink: elements, green: container edges, yellow: container centre, which pulls hardest); hold Alt to move freely. Centre ↔ / Centre ↕ (keys C / V) centre the selection in its container. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
+      <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other (pink: elements, green: container edges, yellow: container centre, which pulls hardest); hold Alt to move freely. Centre ↔ / Centre ↕ (keys C / V) centre the selection in its container. Every adjusted element shows a ↺ button at its top-right corner (red: edited for all screens, orange: this screen only); click it to reset that element. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
     </div>
     <details id="problems" open><summary id="probSummary">Problems</summary><div id="warnings"></div></details>
   </section>
@@ -234,6 +237,7 @@ const DEFAULT_CONFIG = {
   bigWins: [ { name: "NICE WIN", multiplier: 10 }, { name: "MEGA WIN", multiplier: 25 }, { name: "SUPERB", multiplier: 50 }, { name: "SENSATIONAL", multiplier: 100 }, { name: "SUPER SENSATIONAL", multiplier: 250 } ],  // Darshan, 2026-12-01
   ribbon: { message: "HOLD SPACE FOR TURBO SPIN", secondLine: "", showLobbyAndClose: false },
   rebuyFeature: "Super Free Spins",
+  popupTitles: { buyFeature: "Buy Feature", confirmBuy: "Confirm Buy" },   // editable popup titles (proposal item 5)
   export: { format: "png", jpgQuality: 0.92, showSafeArea: false },
   seed: 12345,
   layoutOverrides: { all: {}, screens: {} }   // manual edits (architecture 17.6)
@@ -364,7 +368,8 @@ function gridCells(frame) {
 function computeLayout() {
   const L = {};
   const pos = cfg.logo.position;
-  L.leftPanel = { x: 40, y: 130, w: 300, h: 720 };
+  // top-left logo sits above the side buttons and pushes them down (ref43, ref54); layoutLeft shrinks gaps first
+  L.leftPanel = pos === "top-left" ? { x: 40, y: 205, w: 300, h: 645 } : { x: 40, y: 130, w: 300, h: 720 };
   L.rightPanel = { x: 1380, y: 60, w: 397, h: 820 };
   L.mascot = (cfg.mascot.enabled && pos !== "right-side") ? { ...L.rightPanel, h: 740 } : null;  // ends above the spin button (y 817)
   if (L.mascot && pos === "top-right") { L.mascot.y = 140; L.mascot.h = 740; }
@@ -398,7 +403,7 @@ function computeLayout() {
 
   // logo
   if (pos === "top-center") L.logo = banner ? { x: frame.x, y: 8, w: frame.w, h: 124, banner: true } : { x: 588, y: 0, w: 600, h: 130 };
-  else if (pos === "top-left") L.logo = { x: 40, y: 0, w: 300, h: 130 };
+  else if (pos === "top-left") L.logo = { x: 30, y: 6, w: 320, h: 190 };
   else if (pos === "top-right") L.logo = { x: 1380, y: 0, w: 397, h: 130 };
   else L.logo = { x: 1395, y: 200, w: 367, h: 300 };
   if (cfg.ribbon.showLobbyAndClose) L.lobbyClose = { x: 1560, y: 19, w: 196, h: 52 };
@@ -414,8 +419,9 @@ function leftItems(state) {
     out.push({ type: "fgPanel", id: "left.fgPanel", f, h: 300 });
     return out;
   }
-  if (b.length === 1 || b.length === 2) b.forEach((f, i) => items.push({ type: "buy", id: "left.buy." + i, f, h: BTN.h }));
-  else if (b.length >= 3) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: BTN.h });
+  // Buy rule (Darshan, 2026-12-01): 1 buyable -> one priced button; 2 or more -> one BUY FEATURE / N OPTIONS button and popup
+  if (b.length === 1) items.push({ type: "buy", id: "left.buy.0", f: b[0], h: BTN.h });
+  else if (b.length >= 2) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: BTN.h });
   if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", id: "left.rebuy", f: rebuyTarget(), h: BTN.h });
   cfg.betGroups.forEach((g, i) => items.push({ type: "bet", id: "left.bet." + i, g, h: BTN.h }));
   const buttons = items.length;  // win summary is not a button (architecture 16, Q4)
@@ -490,13 +496,13 @@ function leftFields(it) {
 }
 
 /* Option cards popup (Buy Feature, bet groups): 1 row up to 4 cards, 2 rows above 4. */
-function cardsModalElements(title, entries, betLabel) {
+function cardsModalElements(title, entries, betLabel, titleField) {
   const n = entries.length, perRow = n <= 4 ? n : Math.ceil(n / 2), rows = n <= 4 ? 1 : 2;
   const cw = 300, ch = 200, gap = 22;
   const m = modalRect(Math.max(760, perRow * cw + (perRow - 1) * gap + 80), 110 + rows * ch + (rows - 1) * gap + 170);
   const P = { parent: "modal" }, out = [];
   out.push(el("modal", m, drawModalPlate));
-  out.push(el("modal.title", textBox(m.x + m.w / 2, m.y + 55, m.w - 200, 46), (ctx, b) => drawTextEl(ctx, b, title.toUpperCase(), { size: 46, stroke: "rgba(0,0,0,.6)" }), P));
+  out.push(el("modal.title", textBox(m.x + m.w / 2, m.y + 55, m.w - 200, 46), (ctx, b) => drawTextEl(ctx, b, String(title).toUpperCase(), { size: 46, stroke: "rgba(0,0,0,.6)" }), { ...P, fields: titleField ? [titleField] : [] }));
   out.push(el("modal.close", circleBox(m.x + m.w - 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, G.panel, "✕", 28), P));
   entries.forEach((e, i) => {
     const r = Math.floor(i / perRow), c = i % perRow, inRow = Math.min(perRow, n - r * perRow);
@@ -514,7 +520,7 @@ function confirmPopupElements(f) {
     el("modal", m, drawModalPlate),
     el("modal.back", circleBox(m.x + 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, shade(theme().primary, -0.5), "←", 30), P),
     el("modal.close", circleBox(m.x + m.w - 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, G.panel, "✕", 28), P),
-    el("modal.title", textBox(m.x + m.w / 2, m.y + 55, m.w - 200, 46), (ctx, b) => drawTextEl(ctx, b, "CONFIRM BUY", { size: 46, stroke: "rgba(0,0,0,.6)" }), P),
+    el("modal.title", textBox(m.x + m.w / 2, m.y + 55, m.w - 200, 46), (ctx, b) => drawTextEl(ctx, b, String(cfg.popupTitles.confirmBuy).toUpperCase(), { size: 46, stroke: "rgba(0,0,0,.6)" }), { ...P, fields: [{ label: "Popup title", path: "popupTitles.confirmBuy" }] }),
     el("modal.card", { x: m.x + (m.w - 420) / 2, y: m.y + 115, w: 420, h: 250 }, (ctx, b) => drawCard(ctx, b, f.name, money(priceOf(f)), f.description, true), { ...P, fields: fgFields(f, [{ label: "Description", key: "description" }]) }),
     el("modal.cancel", { x: m.x + m.w / 2 - 250, y: m.y + m.h - 130, w: 220, h: 80 }, (ctx, b) => drawButtonEl(ctx, b, G.panel, "CANCEL", 32), P),
     el("modal.yes", { x: m.x + m.w / 2 + 30, y: m.y + m.h - 130, w: 220, h: 80 }, (ctx, b) => drawButtonEl(ctx, b, G.panelAlt, "YES", 36), P)
@@ -752,9 +758,16 @@ function drawSpinIcon(ctx, cx, cy, r) {
 /* Fixed bottom ribbon. opts.message overrides the message text; opts.hideMessage leaves the centre empty. */
 function drawRibbon(ctx, opts = {}) {
   const t = theme(), R = RIBBON;
+  // A solid system band, clearly apart from game art (Darshan, 2026-12-01): flat near-black fill,
+  // a bright top edge and thin dividers between the control zones.
   const g = ctx.createLinearGradient(0, R.y, 0, R.y + R.h);
-  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.35, "rgba(0,0,0,.55)"); g.addColorStop(1, "rgba(0,0,0,.8)");
+  g.addColorStop(0, "#1b1b1b"); g.addColorStop(1, "#0c0c0c");
   ctx.fillStyle = g; ctx.fillRect(R.x, R.y, R.w, R.h);
+  ctx.fillStyle = "#cfcfcf"; ctx.fillRect(R.x, R.y, R.w, 4);
+  ctx.fillStyle = "rgba(255,255,255,.07)";
+  for (let x = 0; x < R.w; x += 14) ctx.fillRect(R.x + x, R.y + 4, 7, 2);   // fine dashes under the edge
+  ctx.fillStyle = "rgba(255,255,255,.22)";
+  for (const x of [560, 1250]) ctx.fillRect(R.x + x, R.y + 22, 2, R.h - 44);
   // menu / info / sound
   roundBtn(ctx, 40, R.y + 34, 20, G.panel, "≡", { size: 22 });
   roundBtn(ctx, 40, R.y + 84, 20, G.panel, "♪", { size: 20 });
@@ -854,9 +867,9 @@ function screens() {
     list.push({ id: nn + "_" + file, key: nn + "_" + file, nn, file, label: nn + " " + label, base, overlay: overlay || null, draw: ctx => drawScreen(ctx, list.find(s => s.file === file && s.nn === nn)) });
   };
   add("01", "base", null, "Base game", {});
-  if (nb >= 3) {
-    add("02", "buy-feature-popup", null, "Buy Feature popup", {}, () => cardsModalElements("Buy Feature", buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description, fields: fgFields(f, [{ label: "Description", key: "description" }, { label: "Price × bet", key: "priceMultiplier", type: "number" }]) })), "BASE BET"));
-    add("03", "confirm-buy", b[0].name, "Confirm Buy: " + b[0].name, {}, () => confirmPopupElements(b[0]));  // one image (Q6)
+  if (nb >= 2) {
+    add("02", "buy-feature-popup", null, "Buy Feature popup", {}, () => cardsModalElements(cfg.popupTitles.buyFeature, buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description, fields: fgFields(f, [{ label: "Description", key: "description" }, { label: "Price × bet", key: "priceMultiplier", type: "number" }]) })), "BASE BET", { label: "Popup title", path: "popupTitles.buyFeature" }));
+    b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, {}, () => confirmPopupElements(f)));  // one confirm per feature
   } else {
     b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, { ribbon: { hideMessage: true } }, () => confirmSideElements(f)));
   }
@@ -868,8 +881,8 @@ function screens() {
   });
   if (nb && rebuyTarget()) add("07", "rebuy", null, "Re-buy state", { rebuy: true });
   cfg.betGroups.forEach(g => add("08", "bet-popup", g.name, g.name + " popup", { ribbon: { message: "PLACE YOUR BETS!" } },
-    () => { const gi = cfg.betGroups.indexOf(g); return cardsModalElements(g.name, g.options.map((o, oi) => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description,
-      fields: [{ label: "Option name", path: `betGroups.${gi}.options.${oi}.name` }, { label: "Description", path: `betGroups.${gi}.options.${oi}.description` }, { label: "Bet ×", path: `betGroups.${gi}.options.${oi}.betMultiplier`, type: "number" }] })), "BASE BET"); }));
+    () => { const gi = cfg.betGroups.indexOf(g); return cardsModalElements(g.title || g.name, g.options.map((o, oi) => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description,
+      fields: [{ label: "Option name", path: `betGroups.${gi}.options.${oi}.name` }, { label: "Description", path: `betGroups.${gi}.options.${oi}.description` }, { label: "Bet ×", path: `betGroups.${gi}.options.${oi}.betMultiplier`, type: "number" }] })), "BASE BET", { label: "Popup title", path: `betGroups.${gi}.title` }); }));
   cfg.bigWins.slice(0, 5).forEach(t => add("09", "bigwin", t.name, t.name, {}, () => bigWinElements(t)));
   return list;
 }
@@ -946,6 +959,11 @@ function render(canvas, screen, overlay) {  // returns the scene (elements with 
     ctx.save(); ctx.setLineDash([18, 12]); ctx.lineWidth = 4; ctx.strokeStyle = "#00e5ff"; ctx.strokeRect(SAFE_X + 2, 2, SAFE_W - 4, H - 4);
     ctx.setLineDash([]); ctx.fillStyle = "rgba(0,229,255,.08)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
     text(ctx, "SAFE AREA 1777 × 999", SAFE_X + 14, 24, { size: 20, align: "left", color: "#00e5ff", weight: "700" });
+    // mark the fixed bottom UI band as system UI, not game art
+    ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.strokeStyle = "#ffb347"; ctx.strokeRect(SAFE_X + RIBBON.x + 6, RIBBON.y + 2, RIBBON.w - 12, RIBBON.h - 8); ctx.setLineDash([]);
+    plate(ctx, SAFE_X - 262, RIBBON.y + 30, 250, 60, 8, "#ffb347", null, 0);   // tag sits in the bleed, away from game art
+    text(ctx, "BOTTOM UI", SAFE_X - 137, RIBBON.y + 50, { size: 22, color: "#1f1f1f", weight: "800" });
+    text(ctx, "fixed system bar", SAFE_X - 137, RIBBON.y + 74, { size: 16, color: "#1f1f1f", weight: "700" });
     ctx.restore();
   }
   return sc;
@@ -1021,7 +1039,7 @@ function field(label, path, type = "text", opts = {}) {
   wrap.innerHTML = `<span>${label}</span>`;
   let el;
   if (type === "select") { el = document.createElement("select"); opts.options.forEach(o => { const op = document.createElement("option"); op.value = o; op.textContent = o; el.appendChild(op); }); el.value = getPath(cfg, path); }
-  else { el = document.createElement("input"); el.type = type; if (type === "checkbox") el.checked = !!getPath(cfg, path); else el.value = opts.fmt ? opts.fmt(getPath(cfg, path)) : getPath(cfg, path); if (opts.step) el.step = opts.step; }
+  else { el = document.createElement("input"); el.type = type; if (type === "checkbox") el.checked = !!getPath(cfg, path); else el.value = opts.fmt ? opts.fmt(getPath(cfg, path)) : (getPath(cfg, path) ?? ""); if (opts.step) el.step = opts.step; if (opts.placeholder) el.placeholder = opts.placeholder; }
   el.addEventListener("change", () => { normalise(cfg); checkpoint(); onChange(true); if (opts.rebuildOnChange) buildForm(); });
   el.addEventListener("input", () => {
     let v = type === "checkbox" ? el.checked : type === "number" ? parseFloat(el.value) : el.value;
@@ -1091,7 +1109,7 @@ function buildForm() {
 
   const g = cfg.grid;
   F.appendChild(fs("Grid", [
-    field("Type", "grid.type", "select", { options: ["5x3", "5x4", "6x5", "7col-variable", "custom"], rebuild: true }),
+    field("Type", "grid.type", "select", { options: ["5x3", "5x4", "5x5", "6x5", "7col-variable", "custom"], rebuild: true }),
     g.type === "custom" ? field("Columns (3-8)", "grid.cols", "number") : null,
     g.type === "custom" ? field("Rows (3-8)", "grid.rows", "number") : null,
     g.type === "7col-variable" ? field("Rows per reel", "grid.rowsPerReel", "text", { fmt: v => v.join(", "), parse: numList }) : null,
@@ -1125,8 +1143,10 @@ function buildForm() {
   ] : [];
   const bNames = buyables().map(f => f.name);
   F.appendChild(fs("Free games and buy feature", [fgPick, ...fgFieldsEl,
-    bNames.length ? field("Re-buy feature", "rebuyFeature", "select", { options: bNames }) : null
-  ], "1 buyable: one button. 2: two stacked priced buttons. 3+: one BUY FEATURE / N OPTIONS button and popup."));
+    bNames.length ? field("Re-buy feature", "rebuyFeature", "select", { options: bNames }) : null,
+    bNames.length >= 2 ? field("Buy popup title", "popupTitles.buyFeature") : null,
+    bNames.length ? field("Confirm popup title", "popupTitles.confirmBuy") : null
+  ], "1 buyable: one priced button. 2 or more: one BUY FEATURE / N OPTIONS button, a popup, and a Confirm Buy per feature."));
 
   // bet groups: pick a group, then pick one of its options
   const bgPick = picker("Bet group", "bg", cfg.betGroups.map(g => g.name),
@@ -1135,6 +1155,7 @@ function buildForm() {
   const gi = formPick.bg, grp = cfg.betGroups[gi], bgEls = [];
   if (grp) {
     bgEls.push(field("Group name", `betGroups.${gi}.name`, "select", { options: ["Special Bets", "Ante Bets", "Super Bets"], rebuild: true }));
+    bgEls.push(field("Popup title", `betGroups.${gi}.title`, "text", { placeholder: grp.name }));
     bgEls.push(picker("Option", "opt", grp.options.map(o => o.name),
       () => grp.options.push({ name: "Option " + (grp.options.length + 1), betMultiplier: 1.5, description: "" }),
       j => grp.options.splice(j, 1)));
@@ -1181,7 +1202,7 @@ function normalise(c) {
   const notes = [];
   c.grid.cols = clamp(c.grid.cols, 3, 8, 6) | 0; c.grid.rows = clamp(c.grid.rows, 3, 8, 5) | 0;
   c.grid.rowsPerReel = (Array.isArray(c.grid.rowsPerReel) ? c.grid.rowsPerReel : []).slice(0, 7).map(v => clamp(v, 1, 12, 4) | 0);
-  if (!["5x3", "5x4", "6x5", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
+  if (!["5x3", "5x4", "5x5", "6x5", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
   c.symbols.high = clamp(c.symbols.high, 0, 8, 4) | 0; c.symbols.low = clamp(c.symbols.low, 0, 8, 6) | 0;
   c.currency.decimals = clamp(c.currency.decimals, 0, 4, 2) | 0;
   c.export.jpgQuality = clamp(c.export.jpgQuality, 0.1, 1, 0.92);
@@ -1198,6 +1219,7 @@ function normalise(c) {
   c.multiplierTube.values = cut(c.multiplierTube.values, 5, "multiplier tube values");
   c.winSummary.rows = cut(c.winSummary.rows, 3, "win summary rows");
   if (!["top-center", "top-left", "top-right", "right-side"].includes(c.logo.position)) c.logo.position = "top-center";
+  ["buyFeature", "confirmBuy"].forEach(k => { if (typeof c.popupTitles[k] !== "string" || !c.popupTitles[k].trim()) c.popupTitles[k] = DEFAULT_CONFIG.popupTitles[k]; });
   const O = c.layoutOverrides && typeof c.layoutOverrides === "object" ? c.layoutOverrides : {};
   c.layoutOverrides = { all: O.all && typeof O.all === "object" ? O.all : {}, screens: O.screens && typeof O.screens === "object" ? O.screens : {} };
   if (notes.length || normalise.loading) importNotes = notes;  // a later form edit keeps the notes from the last load
@@ -1211,6 +1233,32 @@ function onChange(rebuildForm) {
   cancelAnimationFrame(raf); raf = requestAnimationFrame(refresh);
   autosave();
 }
+/* Screen list cards: a simple line icon and a bold type name per screen kind. */
+const SVG = d => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SCREEN_ICONS = {
+  base: SVG('<rect x="4" y="5" width="24" height="18" rx="2"/><path d="M12 5v18M20 5v18M4 14h24"/><path d="M8 28h16"/>'),
+  buyPopup: SVG('<rect x="3" y="6" width="26" height="20" rx="3"/><rect x="7" y="11" width="5" height="10" rx="1"/><rect x="13.5" y="11" width="5" height="10" rx="1"/><rect x="20" y="11" width="5" height="10" rx="1"/>'),
+  confirm: SVG('<rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 12l5 6M13 12l-5 6"/><path d="M18 15l3 3 5-6"/>'),
+  intro: SVG('<rect x="3" y="6" width="26" height="20" rx="3"/><path d="M13 11l8 5-8 5z" fill="currentColor"/>'),
+  freegame: SVG('<path d="M16 3l3.6 7.4 8.1 1.2-5.9 5.7 1.4 8.1L16 21.6l-7.2 3.8 1.4-8.1-5.9-5.7 8.1-1.2z"/>'),
+  outro: SVG('<path d="M10 4h12v8a6 6 0 0 1-12 0z"/><path d="M10 7H5v2a4 4 0 0 0 5 4M22 7h5v2a4 4 0 0 1-5 4"/><path d="M16 18v5M11 28h10M13 23h6v5h-6z"/>'),
+  rebuy: SVG('<path d="M26 10a11 11 0 0 0-19-2l-2 3M6 22a11 11 0 0 0 19 2l2-3"/><path d="M5 5v6h6M27 27v-6h-6"/>'),
+  bet: SVG('<ellipse cx="16" cy="8" rx="10" ry="4"/><path d="M6 8v6c0 2.2 4.5 4 10 4s10-1.8 10-4V8M6 14v6c0 2.2 4.5 4 10 4s10-1.8 10-4v-6"/>'),
+  bigwin: SVG('<path d="M16 2v5M16 25v5M2 16h5M25 16h5M6 6l3.5 3.5M22.5 22.5L26 26M26 6l-3.5 3.5M9.5 22.5L6 26"/><circle cx="16" cy="16" r="5.5"/>'),
+};
+function screenKind(s) {
+  const f = s.file, name = s.label.slice(3).replace(/^[^:]*:\s*/, "");
+  if (f === "base") return { icon: "base", type: "Base game", name: "Main screen" };
+  if (f === "buy-feature-popup") return { icon: "buyPopup", type: "Buy popup", name: buyables().length + " features" };
+  if (f.startsWith("confirm-buy")) return { icon: "confirm", type: "Confirm buy", name };
+  if (f.startsWith("freegame-intro")) return { icon: "intro", type: "FG intro", name };
+  if (f.startsWith("freegame-outro")) return { icon: "outro", type: "FG outro", name };
+  if (f.startsWith("freegame")) return { icon: "freegame", type: "Free game", name };
+  if (f === "rebuy") return { icon: "rebuy", type: "Re-buy", name: "Base game after FG" };
+  if (f.startsWith("bet-popup")) return { icon: "bet", type: "Bet popup", name: name.replace(/ popup$/, "") };
+  if (f.startsWith("bigwin")) return { icon: "bigwin", type: "Big win", name };
+  return { icon: "base", type: s.label.slice(3), name: "" };
+}
 let sweepTimer = 0;
 function refresh() {
   const list = screens();
@@ -1220,9 +1268,12 @@ function refresh() {
     tabs.dataset.ids = want; tabs.innerHTML = "";
     list.forEach(s => {
       const b = document.createElement("button"); b.type = "button"; b.className = "thumb"; b.dataset.id = s.id; b.title = s.label;
-      const c = document.createElement("canvas"); c.width = 284; c.height = 114;
-      const t = document.createElement("span"); t.innerHTML = `<b>${s.nn}</b>`; t.appendChild(document.createTextNode(s.label.slice(3)));
-      b.append(c, t); b.onclick = () => { currentScreen = s.id; selectedId = null; refresh(); };
+      // icon + bold screen type + feature name; a shrunken image was unreadable at this size (Darshan, 2026-12-01)
+      const k = screenKind(s), ic = document.createElement("span"), ty = document.createElement("span"), nm = document.createElement("span");
+      ic.className = "ic"; ic.innerHTML = SCREEN_ICONS[k.icon];
+      ty.className = "ty"; ty.innerHTML = `<b>${s.nn}</b>`; ty.appendChild(document.createTextNode(k.type));
+      nm.className = "nm"; nm.textContent = k.name;
+      b.append(ic, ty, nm); b.onclick = () => { currentScreen = s.id; selectedId = null; refresh(); };
       tabs.appendChild(b);
     });
   }
@@ -1259,8 +1310,6 @@ function sweep() {
     const before = new Set([...warnings, ...errors]);
     render(sweep.canvas, s, false);
     for (const m of [...warnings, ...errors]) if (!before.has(m) && !origin.has(m)) origin.set(m, s);
-    const th = document.querySelector(`#tabs .thumb[data-id="${s.id}"] canvas`);   // filmstrip thumbnail of every screen
-    if (th) { const g = th.getContext("2d"); g.clearRect(0, 0, th.width, th.height); g.drawImage(sweep.canvas, 0, 0, W, H, 0, 0, th.width, th.height); }
   });
   checkStaleOverrides(list);
   checkConfig();
@@ -1451,6 +1500,25 @@ function centreSelected(axis) {
   writeOverride(e, { x: Math.round(cb.x), y: Math.round(cb.y) }); renderStage(); checkpoint(); onChange(false);
 }
 
+/* Reset buttons (Darshan, 2026-12-01): every manually adjusted element shows a small ↺ button at its
+   top-right corner in the editor (never in exports). Clicking it puts that element back where it started. */
+function resetButtons() {
+  const k = W / Math.max(1, stage.getBoundingClientRect().width), r = 11 * k, out = [];
+  const list = currentScene ? [...currentScene.base, ...currentScene.overlay] : [];
+  for (const e of list) {
+    if (!e.editable || e.hidden || e.source === "auto") continue;
+    const b = e.box, cx = b.x + b.w + r * 0.7, cy = Math.max(r + 2 * k, b.y - r * 0.7);   // just outside the top-right corner, clear of the text
+    out.push({ e, cx, cy, r });
+  }
+  return out;
+}
+function resetFromButton(e) {
+  const O = cfg.layoutOverrides, sk = screenKey();
+  if (e.source === "screen") { if (O.screens[sk]) { delete O.screens[sk][e.id]; if (!Object.keys(O.screens[sk]).length) delete O.screens[sk]; } }
+  else delete O.all[e.allKey];
+  checkpoint(); onChange(false);
+  notice(`"${e.id}" reset to its original position${e.source === "all" ? " on all screens" : " on this screen"}.`);
+}
 function drawSelection() {
   const e = selectedId && findEl(selectedId);
   const ctx = stage.getContext("2d"), r = stage.getBoundingClientRect(), k = W / Math.max(1, r.width);
@@ -1462,6 +1530,11 @@ function drawSelection() {
     const b = e.box;
     ctx.strokeStyle = e.hidden ? "#ff9f43" : "#00e5ff"; ctx.lineWidth = 2.5 * k; ctx.strokeRect(b.x, b.y, b.w, b.h);
     if (e.resizable && !e.hidden) for (const h of handlesOf(b)) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#007a8a"; ctx.lineWidth = 1.5 * k; ctx.fillRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); ctx.strokeRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); }
+  }
+  if (!drag) for (const rb of resetButtons()) {   // hidden while dragging so it never gets in the way
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.r, 0, Math.PI * 2);
+    ctx.fillStyle = rb.e.source === "screen" ? "#f08c00" : "#e03131"; ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = `700 ${Math.round(rb.r * 1.5)}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("↺", rb.cx, rb.cy + rb.r * 0.05);
   }
   ctx.restore();
 }
@@ -1475,6 +1548,9 @@ function renderStage() {
 
 stage.addEventListener("pointerdown", ev => {
   const p = toSafe(ev), sel = selectedId && findEl(selectedId);
+  const onSelHandle = sel && sel.resizable && !sel.hidden && handlesOf(sel.box).some(h => Math.abs(p.x - h.x) <= HANDLE * p.k / 2 && Math.abs(p.y - h.y) <= HANDLE * p.k / 2);
+  const rb = !onSelHandle && resetButtons().reverse().find(b => Math.hypot(p.x - b.cx, p.y - b.cy) <= b.r * 1.25);
+  if (rb) { ev.preventDefault(); selectedId = rb.e.id; resetFromButton(rb.e); return; }
   let handle = null;
   if (sel && sel.resizable && !sel.hidden) handle = handlesOf(sel.box).find(h => Math.abs(p.x - h.x) <= HANDLE * p.k && Math.abs(p.y - h.y) <= HANDLE * p.k);
   const target = handle ? sel : hitTest(p);
@@ -1488,6 +1564,8 @@ stage.addEventListener("pointermove", ev => {
   if (!drag) {
     const sel = selectedId && findEl(selectedId);
     const onHandle = sel && sel.resizable && !sel.hidden && handlesOf(sel.box).find(h => Math.abs(p.x - h.x) <= HANDLE * p.k && Math.abs(p.y - h.y) <= HANDLE * p.k);
+    if (resetButtons().some(b => Math.hypot(p.x - b.cx, p.y - b.cy) <= b.r * 1.25)) { stage.style.cursor = "pointer"; stage.title = "Reset this element to its original position"; return; }
+    stage.title = "";
     stage.style.cursor = onHandle ? (["n", "s"].includes(onHandle.name) ? "ns-resize" : ["e", "w"].includes(onHandle.name) ? "ew-resize" : ["nw", "se"].includes(onHandle.name) ? "nwse-resize" : "nesw-resize") : (h => h ? (h.editable ? "move" : "pointer") : "default")(hitTest(p));
     return;
   }
@@ -1613,7 +1691,7 @@ function checkStaleOverrides(list) {
 /* Boxes of every element on a screen, for checks and the editor. */
 function sceneBoxes(key) {
   const s = screens().find(s => s.key === key); if (!s) return null;
-  const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent });
+  const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent, fields: (e.fields || []).map(f => ({ label: f.label, path: f.path })) });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
 window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };

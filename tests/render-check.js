@@ -81,7 +81,7 @@ async function inspect(config) {
     files: screens.map(s => s.nn + '_' + s.file),
     left: L.leftItems({}).map(i => i.type), leftRebuy: L.leftItems({ rebuy: true }).map(i => ({ type: i.type, price: i.f ? L.money(L.priceOf(i.f)) : null, name: i.f ? i.f.name : null })),
     prices: L.buyables().map(f => L.money(L.priceOf(f))),
-    logo: layout.logo, mascot: layout.mascot,
+    logo: layout.logo, mascot: layout.mascot, left0y: (boxes[0].base.find(b => b.id.startsWith('left.')) || {}).y,
     rowsPerReel: [...new Set(layout.cells.map(c => c.col))].map(col => layout.cells.filter(c => c.col === col).length),
     warnings: L.warnings(), errors: L.errors()
   };
@@ -132,19 +132,18 @@ async function inspect(config) {
 
   // AC 4: buy feature rule and Re-buy
   const two = results['two-buy'], four = results['four-buy'];
-  check(JSON.stringify(two.left) === JSON.stringify(['buy', 'buy', 'bet']), `two-buy: left panel ${two.left}`);
-  check(!two.files.some(f => f.includes('buy-feature-popup')), 'two-buy: must not have a Buy Feature popup screen');
-  check(two.files.filter(f => f.startsWith('03_confirm-buy')).length === 2, 'two-buy: one Confirm Buy per side button');
+  // Darshan's rule (2026-12-01): 2 or more buyable free games always use one button + popup, then a Confirm Buy per feature
+  check(JSON.stringify(two.left) === JSON.stringify(['buyN', 'bet']), `two-buy: left panel ${two.left}`);
+  const twoPopup = two.boxes.find(b => b.key === '02_buy-feature-popup');
+  check(twoPopup && twoPopup.overlay.filter(b => b.id.startsWith('modal.card.')).length === 2, 'two-buy: Buy Feature popup must show 2 cards');
+  check(two.files.filter(f => f.startsWith('03_confirm-buy')).length === 2, 'two-buy: one Confirm Buy per feature');
   const rb = two.leftRebuy.find(i => i.type === 'rebuy');
   check(rb && rb.name === 'Super Free Spins' && rb.price === '$500.00', `two-buy: Re-buy ${JSON.stringify(rb)}`);
-  const twoBase = two.boxes.find(b => b.key === '01_base').base;
-  const [b0, b1] = ['left.buy.0', 'left.buy.1'].map(id => twoBase.find(b => b.id === id));
-  check(b0 && b1 && b0.x === b1.x && b1.y >= b0.y + b0.h, `two-buy: buy buttons must be stacked vertically ${JSON.stringify([b0, b1])}`);
   check(JSON.stringify(four.left) === JSON.stringify(['buyN', 'bet']), `four-buy: left panel ${four.left}`);
   const popup = four.boxes.find(b => b.key === '02_buy-feature-popup');
   check(popup && popup.overlay.filter(b => b.id.startsWith('modal.card.')).length === 4, 'four-buy: Buy Feature popup must show 4 cards');
   check(four.files.includes('02_buy-feature-popup'), 'four-buy: Buy Feature popup screen missing');
-  check(four.files.filter(f => f.startsWith('03_confirm-buy')).length === 1, 'four-buy: exactly one Confirm Buy image');
+  check(four.files.filter(f => f.startsWith('03_confirm-buy')).length === 4, 'four-buy: one Confirm Buy per feature');
   check(results['var7-right-logo'].left[0] === 'buy', 'var7-right-logo: single buy button');
 
   // AC 5: prices = priceMultiplier x baseBet, configured currency
@@ -154,7 +153,8 @@ async function inspect(config) {
 
   // AC 6: logo positions; right side removes the mascot
   check(two.logo.x === 588 && two.logo.y === 0, 'top-center logo box');
-  check(four.logo.x === 40, 'top-left logo box');
+  check(four.logo.x === 30 && four.logo.h === 190, 'top-left logo box sits above the side buttons');
+  check(four.left0y >= 205, 'top-left logo pushes the side buttons down: ' + four.left0y);
   check(results['custom-top-right'].logo.x === 1380, 'top-right logo box');
   check(results['custom-top-right'].mascot && results['custom-top-right'].mascot.y >= 130, 'top-right: mascot below logo');
   check(results['var7-right-logo'].mascot === null, 'right-side logo: mascot must be removed');
@@ -168,7 +168,7 @@ async function inspect(config) {
   check(results['custom-top-right'].rowsPerReel.length === 8 && results['custom-top-right'].rowsPerReel[0] === 8, 'grid custom 8x8');
 
   // AC 8: screen set for the typical (default) config, in flow order
-  const expected = ['01_base', '03_confirm-buy_free-spins', '03_confirm-buy_super-free-spins',
+  const expected = ['01_base', '02_buy-feature-popup', '03_confirm-buy_free-spins', '03_confirm-buy_super-free-spins',
     '04_freegame-intro_free-spins', '05_freegame_free-spins', '06_freegame-outro_free-spins',
     '04_freegame-intro_super-free-spins', '05_freegame_super-free-spins', '06_freegame-outro_super-free-spins',
     '07_rebuy', '08_bet-popup_special-bets', '09_bigwin_nice-win', '09_bigwin_mega-win', '09_bigwin_superb', '09_bigwin_sensational', '09_bigwin_super-sensational'];

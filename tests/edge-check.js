@@ -51,11 +51,12 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
     ['06_freegame-outro_free-spins', 'overlay', { w: 0.45, h: 0.9 }],   // Darshan's screenshot: narrower outro
     ['06_freegame-outro_free-spins', 'overlay', { w: 0.3, h: 0.4 }],
     ['04_freegame-intro_free-spins', 'overlay', { w: 0.35, h: 0.6 }],
-    ['03_confirm-buy_free-spins', 'plate', { w: 0.5, h: 0.6 }],
+    ['03_confirm-buy_free-spins', 'modal', { w: 0.6, h: 0.6 }],
+    ['03_confirm-buy_free-spins', 'plate', { w: 0.5, h: 0.6 }, { freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true }] }],   // one buyable: side plate
     ['08_bet-popup_special-bets', 'modal', { w: 0.6, h: 0.6 }],
   ];
-  for (const [key, pid, size] of shrinkCases) {
-    const r = await spill({}, key, pid, size);
+  for (const [key, pid, size, cfg] of shrinkCases) {
+    const r = await spill(cfg || {}, key, pid, size);
     check(r.kids > 0, `${key}: ${pid} has parts`);
     check(r.inside, `${key}: parts stay inside the resized ${pid} ${JSON.stringify(size)}`);
     check(r.bad === 0, `${key}: text spills outside the resized ${pid} ${JSON.stringify(size)} (${r.bad} px)`);
@@ -63,7 +64,7 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   // single elements resized very small: their own text stays in their box
   const own = await page.evaluate(() => {
     const L = LayGenD, out = [];
-    const cases = [['01_base', 'left.buy.0'], ['01_base', 'left.bet.0'], ['01_base', 'logo'], ['09_bigwin_super-sensational', 'overlay.tierPlate'], ['09_bigwin_super-sensational', 'overlay.amountPlate'], ['05_freegame_free-spins', 'left.meter'], ['05_freegame_free-spins', 'left.fgPanel']];
+    const cases = [['01_base', 'left.buyN'], ['01_base', 'left.bet.0'], ['01_base', 'logo'], ['09_bigwin_super-sensational', 'overlay.tierPlate'], ['09_bigwin_super-sensational', 'overlay.amountPlate'], ['05_freegame_free-spins', 'left.meter'], ['05_freegame_free-spins', 'left.fgPanel']];
     for (const [key, id] of cases) {
       L.loadConfig({});
       const b0 = [...L.sceneBoxes(key).base, ...L.sceneBoxes(key).overlay].find(e => e.id === id);
@@ -116,6 +117,26 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(r.w.some(w => /first 5 multiplier tube values are used; 1 more/.test(w)), 'extra tube values cut with a warning');
   r = await v({});
   check(!r.w.some(w => /were left out/.test(w)), 'cut-down note cleared on the next clean load');
+
+  // Release E: editable popup titles, 5x5 preset, icon cards in the screen list, bottom UI band
+  const e = await page.evaluate(() => {
+    const L = LayGenD;
+    L.loadConfig({ popupTitles: { buyFeature: 'Pick a Bonus', confirmBuy: 'Are you sure?' }, betGroups: [{ name: 'Special Bets', title: 'Select a Special Bet', options: [{ name: 'A', betMultiplier: 1.5 }] }] });
+    const fld = (key, id) => { const b = L.sceneBoxes(key); return ([...b.base, ...b.overlay].find(e => e.id === id) || {}).fields; };
+    const t1 = fld('02_buy-feature-popup', 'modal.title'), t2 = fld('03_confirm-buy_free-spins', 'modal.title'), t3 = fld('08_bet-popup_special-bets', 'modal.title');
+    L.loadConfig({ grid: { type: '5x5' } });
+    const cells = L.computeLayout().cells, cols = new Set(cells.map(c => c.col)).size;
+    L.loadConfig({});
+    return { t1: t1 && t1[0] && t1[0].path, t2: t2 && t2[0] && t2[0].path, t3: t3 && t3[0] && t3[0].path, n5: cells.length, cols };
+  });
+  check(e.t1 === 'popupTitles.buyFeature' && e.t2 === 'popupTitles.confirmBuy' && e.t3 === 'betGroups.0.title', 'popup titles are editable fields ' + JSON.stringify(e));
+  check(e.n5 === 25 && e.cols === 5, '5x5 grid preset gives 25 cells');
+  await page.waitForTimeout(300);
+  const cards = await page.evaluate(() => [...document.querySelectorAll('#tabs .thumb')].map(b => ({ svg: !!b.querySelector('.ic svg'), canvas: !!b.querySelector('canvas'), ty: b.querySelector('.ty').textContent })));
+  check(cards.length && cards.every(c => c.svg && !c.canvas && c.ty.length > 3), 'screen list shows icon cards with bold type names, no tiny images');
+  check(cards.some(c => /Buy popup/i.test(c.ty)) && cards.some(c => /Big win/i.test(c.ty)), 'screen list names the screen types');
+  const band = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2500; c.height = 999; LayGenD.render(c, LayGenD.screens()[0], false); const g = c.getContext('2d'); const top = g.getImageData(361 + 900, 879 + 1, 1, 1).data, mid = g.getImageData(361 + 700, 879 + 100, 1, 1).data; return { top: [...top], mid: [...mid] }; });
+  check(band.top[0] > 180 && band.mid[0] < 40 && band.mid[3] === 255, 'bottom UI is a solid band with a bright top edge ' + JSON.stringify(band));
 
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
