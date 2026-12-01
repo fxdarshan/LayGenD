@@ -7,7 +7,7 @@ Sources: [problemstatement.md](problemstatement.md) (PS), [architecture.md](arch
 
 This plan breaks LayGenD into phases. Each phase lists its goal, tasks, files touched, what "done" means (with the acceptance criteria it covers), and its status. Phases 1 to 6 are already built on branch `claude/project-thread-hib1po` (pull request #1). Phases 7 onward are not started.
 
-Status key: **Done** = built and checked. **Partly done** = built, with listed gaps. **Not started**. **Blocked** = waiting on a decision from Darshan.
+Status key: **Done** = built and checked. **Partly done** = built, with listed gaps. **Not started**.
 
 ---
 
@@ -24,7 +24,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | 6 | Export: PNG, JPG, ZIP | Done | 4 |
 | 7 | Automated checks for every acceptance criterion | Partly done | 4 to 6 |
 | 8 | Code structure clean-up to match ARCH section 4 | Not started | 7 |
-| 9 | Manual editing and drag and drop (ARCH 17) | Blocked: 8 questions | 8 |
+| 9 | Manual editing and drag and drop (ARCH 17) | Not started, waiting for go | 8 |
 | 10 | Cross-browser check, merge, GitHub Pages | Not started | 7 (9 if it ships in v1) |
 | 11 | Later (not v1) | Not planned | 10 |
 
@@ -39,7 +39,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | Problem statement with layout rules, screens, inputs, acceptance criteria | `problemstatement.md` | Done, approved |
 | Layout reference screenshots | `references/` | Done |
 | Architecture, with Darshan's decisions (ARCH 2) and resolutions (ARCH 16) | `architecture.md` | Done |
-| Manual editing design (ARCH 17) | `architecture.md` | Written, 8 questions open |
+| Manual editing design (ARCH 17) | `architecture.md` | Done, questions answered |
 | This plan | `implementation-plan.md` | This document |
 
 ---
@@ -186,39 +186,30 @@ File names: `{game-slug}_{nn}_{screen}[_{item}].{png|jpg}`.
 
 ---
 
-## Phase 9: Manual editing and drag and drop (Blocked)
+## Phase 9: Manual editing and drag and drop (Not started, waiting for go)
 
 **Goal:** Darshan can change anything and move or resize elements by hand (ARCH 17).
 
-**Blocked on Darshan's answers to ARCH 17.8.** Until answered, the plan uses the proposed defaults below (marked *pending*):
-
-| # | Question | Default used in this plan (*pending*) |
-|---|---|---|
-| Q1 | Edit applies to all screens or one | All screens |
-| Q2 | Left panel: whole stack or each button | Whole stack |
-| Q3 | Ribbon: fixed or draggable | Fixed |
-| Q4 | Snapping and stop at safe area edge | Yes, Alt turns snapping off |
-| Q5 | Popups and overlays editable | Base layout only |
-| Q6 | Text editable in inspector | Position, size, visibility, plus existing form text |
-| Q7 | Undo / redo | Yes, 50 steps |
-| Q8 | Overlaps | Allowed with a warning |
+Design decisions are settled (ARCH 17.8): per-screen edits when needed (All screens by default, This screen only on request), left buttons move individually, ribbon fixed, snapping with Alt for free movement, popups editable, inspector edits position / size / visibility plus existing form text, undo / redo 50 steps, overlaps allowed with a warning. Building starts when Darshan says go.
 
 Steps (each one shippable on its own):
 
 | Step | Task | Detail |
 |---|---|---|
-| 9.1 | Overrides in the data model | `layoutOverrides` in the config: per element `{x, y, w, h, visible}`; applied after the layout engine; clamped to the safe area on load; saved in Export JSON |
-| 9.2 | Hit testing | Mouse position → canvas coordinates using the preview scale; topmost editable element under the pointer |
-| 9.3 | Selection | Click to select; highlight outline and 8 handles drawn on the preview only (never in exports) |
-| 9.4 | Move | Drag; arrow keys 1 px, Shift + arrow 10 px |
-| 9.5 | Resize | Handles; Shift keeps aspect ratio; grid cells re-fit to the new frame |
-| 9.6 | Snapping and limits | Snap within 8 px to safe area edges and centre lines and to other elements; guide lines; stop at safe area edge; Alt to drag freely |
-| 9.7 | Inspector panel | X, Y, W, H fields linked to dragging; Visible on/off; Reset element; Reset all |
-| 9.8 | Undo / redo | Ctrl+Z, Ctrl+Shift+Z; 50 steps; one step per drag, not per mouse move |
-| 9.9 | Validation | Overlap warnings; 4-button limit and other rules still apply |
-| 9.10 | Checks | Overrides survive export and re-import with identical images; no override can leave the safe area; editor outlines never appear in exports |
+| 9.1 | Element ids for everything editable | Base scene ids, one id per left panel button, popup and overlay part ids (ARCH 17.2). Popup parts positioned relative to their popup. Needs phase 8 |
+| 9.2 | Overrides in the data model | `layoutOverrides.all` and `layoutOverrides.screens[screenKey]`, each per element `{x, y, w, h, visible}`; applied after the layout engine in order automatic → all → this screen; clamped to the safe area on load; saved in Export JSON |
+| 9.3 | Left panel buttons as individual elements | A moved button leaves the automatic stack; the others keep stacking |
+| 9.4 | Hit testing | Mouse → canvas coordinates using the preview scale; topmost element first (popup part, popup, base scene) |
+| 9.5 | Selection | Click to select; outline and 8 handles on the preview only (never in exports) |
+| 9.6 | Move | Drag; arrow keys 1 px, Shift + arrow 10 px |
+| 9.7 | Resize | Handles; Shift keeps aspect ratio; grid cells, cards and text re-fit to the new box |
+| 9.8 | Snapping and limits | Snap within 8 px to safe area edges and centre lines and to other elements; guide lines; hold Alt to move freely; always stop at the safe area edge; ribbon not editable; Total Bet control limited to the ribbon box |
+| 9.9 | Inspector panel | X, Y, W, H linked to dragging; Visible on/off; scope toggle All screens / This screen only, with the current source shown; element's existing form text fields; Reset element; Reset all (with confirm) |
+| 9.10 | Undo / redo | Ctrl+Z, Ctrl+Shift+Z and buttons; 50 steps; one step per drag or field change |
+| 9.11 | Validation | Overlap warnings naming both elements and the screen; ignored overrides for missing elements warn; 4-button limit and section 11 rules still apply |
+| 9.12 | Checks | Overrides survive export and re-import with identical images; per-screen override changes only its screen; no override can leave the safe area; editor outlines never appear in exports; ribbon pixels unchanged by any edit |
 
-**Done when:** every editable element can be moved (and resized where allowed), the inspector shows and edits its box, edits apply as chosen in Q1, and the phase 9.10 checks pass. If Darshan changes any default, the steps above change to match before building.
+**Done when:** every editable element in ARCH 17.2 can be moved (and resized where allowed) on base and popup screens, the scope toggle works, the inspector shows and edits the box, undo / redo works for 50 steps, and the 9.12 checks pass.
 
 ---
 
@@ -260,5 +251,5 @@ From PS 13 and ARCH; not planned until Darshan asks:
 | 7 All grid types, deterministic | 2, 3 | 7 |
 | 8 Full screen set | 4 | 7 |
 | 9 Placeholder art only | 3 | 7 (review) |
-| 10 JSON round trip gives identical images | 5, 9.1 | 7, 9.10 |
+| 10 JSON round trip gives identical images | 5, 9.2 | 7, 9.12 |
 | 11 Chrome, Edge, Firefox, Safari | all | 10 |

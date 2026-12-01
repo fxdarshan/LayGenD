@@ -463,25 +463,32 @@ Darshan's answer (2026-12-01): "doesn't matter as we're creating just wireframes
 
 ---
 
-## 17. Manual editing and drag and drop (proposed, awaiting Darshan's OK)
+## 17. Manual editing and drag and drop
 
 Request (Darshan, 2026-12-01): "I must get controls to be able to change anything in the tool. You need to add drag and drop to adjust things manually."
 
-Nothing in this section is built until Darshan answers the questions in 17.8. Where a question is open, the text shows the proposed default in *italics*.
+Darshan answered the design questions on 2026-12-01 (17.8). Not built yet: building starts when Darshan says go (implementation plan, phase 9).
 
 ### 17.1 Idea
 
-The layout engine (section 6) still computes every box automatically. Manual edits are stored as **overrides** on top of it: for each element, an optional `{x, y, w, h}` and optional extra properties. When an override exists, the renderer uses it instead of the computed box. "Reset" removes the override and the element goes back to its automatic place.
+The layout engine (section 6) still computes every box automatically. Manual edits are stored as **overrides** on top of it: for each element, an optional `{x, y, w, h, visible}`. When an override exists, the renderer uses it instead of the computed box. "Reset" removes the override and the element goes back to its automatic place.
+
+There are two override layers (Q1):
+
+1. **All screens**: the default for an edit. Used on every screen where the element appears.
+2. **This screen only**: used when an element must differ on one screen. It wins over the all-screens layer on that screen.
 
 ```
- config ──► layout engine ──► computed boxes ──► apply overrides ──► renderer
-                                                       ▲
-                     drag / resize / inspector edits ──┘
+ config ──► layout engine ──► computed boxes ──► all-screens overrides ──► this-screen overrides ──► renderer
+                                                         ▲                          ▲
+                          drag / resize / inspector ─────┴──────── (scope toggle) ──┘
 ```
 
 ### 17.2 Editable elements
 
-Every element the renderer draws gets a stable id. Proposed list:
+Every element the renderer draws gets a stable id.
+
+**Base scene** (shown on most screens):
 
 | Id | Element | Move | Resize | Notes |
 |---|---|---|---|---|
@@ -491,67 +498,90 @@ Every element the renderer draws gets a stable id. Proposed list:
 | `jackpot` | Jackpot bar | yes | yes | |
 | `backdrop` | Feature backdrop | yes | yes | |
 | `tube` | Multiplier tube | yes | yes | |
-| `leftPanel` | Left panel stack as a whole | yes | *no* | Q2: or each button separately |
+| `left.buy.{n}`, `left.buyN`, `left.rebuy`, `left.bet.{n}`, `left.fgPanel` | Each left panel button and the free game panel, on its own (Q2) | yes | yes | Once a button is moved, the automatic stack no longer moves it |
 | `winSummary` | Win summary panel | yes | yes | |
 | `lobbyClose` | Lobby and Close buttons | yes | no | |
-| `ribbon.*` | Ribbon items (credit/bet, message, spin, bet -/+, autoplay, menu icons) | *no* | *no* | Q3: the ribbon is fixed by the rules (PS 7) |
-| `modal` | Popup / overlay body on a popup screen | *no* | *no* | Q5 |
+| `ribbon.*` | Bottom ribbon and its items | no | no | Fixed (Q3, PS 7) |
+
+**Popups and overlays** (Q5). Each popup is editable as a whole and part by part. Parts move with their popup when the popup is moved.
+
+| Screen | Editable ids |
+|---|---|
+| 02 Buy Feature popup | `modal`, `modal.title`, `modal.close`, `modal.card.{n}`, `modal.betControl` |
+| 03 Confirm Buy (popup) | `modal`, `modal.back`, `modal.title`, `modal.close`, `modal.card`, `modal.cancel`, `modal.yes` |
+| 03 Confirm Buy (side button) | `plate`, `plate.title`, `plate.price`, `plate.cancel`, `plate.confirm`, `totalBet` (sits over the ribbon message; movable inside the ribbon box only) |
+| 04 / 06 Free game intro / outro | `overlay`, `overlay.title`, `overlay.line1`, `overlay.line2`, `overlay.press` |
+| 08 Bet group popup | same ids as 02 |
+| 09 Big win | `overlay.tierPlate`, `overlay.amountPlate`, `overlay.multiplier` |
+
+Popup parts exist only on their own screen, so their edits are always "this screen only" for that screen type (for example one edit to the Buy Feature card layout applies to screen 02 only). Screens produced per item (one intro per free game, one big win per tier) share their popup edits across that screen type, unless "this screen only" is chosen.
 
 ### 17.3 Interaction (preview canvas)
 
-- **Select**: click an element. It gets a highlight outline and 8 resize handles (if resizable). Click empty space to deselect.
+- **Select**: click an element. It gets a highlight outline and 8 resize handles (if resizable). Click empty space to deselect. On popup screens, a click selects the topmost element (the popup part, then the popup, then the dimmed base scene behind it, which is still editable).
 - **Move**: drag the element. Arrow keys nudge 1 px, Shift + arrow 10 px.
 - **Resize**: drag a handle. Shift keeps the aspect ratio.
-- **Snapping** (Q4): *snap to the safe area edges and centre lines, and to edges and centres of other elements, within 8 px; hold Alt to drag without snapping.* A thin guide line shows while snapped.
-- **Safe area** (Q4): *an element cannot be dragged outside the safe area; it stops at the edge.* The overlay is always visible while editing.
+- **Snapping** (Q4): snap to the safe area edges and centre lines, and to edges and centres of other elements, within 8 px. Hold Alt to move freely without snapping. A thin guide line shows while snapped.
+- **Safe area** (Q4): an element cannot be dragged outside the safe area; it stops at the edge, Alt or not.
 - The preview maps mouse position to canvas coordinates using the preview scale, so edits are in true 2500 x 999 pixels.
+- Selection outlines, handles and guides are drawn on the preview only, never in exports.
 
 ### 17.4 Inspector (controls for "change anything")
 
-A panel that shows the selected element:
+A panel that shows the selected element (Q6):
 
 - X, Y, W, H number fields (safe area coordinates), live linked to dragging.
 - Visible on/off.
-- Label text where the element has text (logo name, button labels, ribbon message, popup titles) (Q6).
-- "Reset this element" and "Reset all".
+- Scope toggle: **All screens** (default) or **This screen only** (Q1).
+- The existing form text fields that belong to the element (for example the game name for the logo, the feature name and description for a buy button or card, the ribbon message), shown here as shortcuts to the same config values.
+- "Reset this element" (removes its override in the current scope) and "Reset all" (all overrides, with a confirmation).
 
 All existing form fields (section 9) stay. The inspector adds per element control; it does not replace the form.
 
 ### 17.5 Scope of an edit (Q1)
 
-*Proposed: an edit applies to the element on every screen (one shared layout), because the base scene sits under every popup and overlay and should match. Popup and overlay contents are not affected.*
-
-Alternative: per screen overrides, where each screen can have its own positions.
+- A new edit goes to the **All screens** layer unless the scope toggle is set to **This screen only**.
+- The inspector shows which layer the element's current box comes from (automatic, all screens, or this screen).
+- Switching a this-screen element back to All screens removes its this-screen override.
 
 ### 17.6 Undo, saving
 
-- **Undo / Redo** (Q7): *Ctrl+Z / Ctrl+Shift+Z, last 50 edits.*
-- **Saving**: overrides are saved in the config JSON under a new `layoutOverrides` key, so Export JSON / Import JSON keeps manual layouts and the same JSON still gives identical images (AC 10):
+- **Undo / Redo** (Q7): Ctrl+Z / Ctrl+Shift+Z (and buttons), last 50 edits. One drag or one field change is one step.
+- **Saving**: overrides are saved in the config JSON under `layoutOverrides`, so Export JSON / Import JSON keeps manual layouts and the same JSON still gives identical images (AC 10):
 
 ```json
 "layoutOverrides": {
-  "logo":   { "x": 600, "y": 10, "w": 560, "h": 120 },
-  "mascot": { "visible": false },
-  "grid":   { "x": 380, "y": 120, "w": 960, "h": 740 }
+  "all": {
+    "logo":       { "x": 600, "y": 10, "w": 560, "h": 120 },
+    "left.buy.1": { "x": 40, "y": 140 },
+    "mascot":     { "visible": false }
+  },
+  "screens": {
+    "03_confirm-buy_free-spins": { "plate": { "y": 60 } },
+    "02_buy-feature-popup":      { "modal.card.2": { "x": 900, "y": 260, "w": 300, "h": 200 } }
+  }
 }
 ```
+
+Screen keys are the screen's file name without the game slug and extension, so they stay stable when the game is renamed.
 
 ### 17.7 Validation with manual edits
 
 - Overrides are clamped to the safe area on load (an old JSON can never place an element outside it).
-- Overlap between elements is allowed but shown as a warning (Q8).
+- Overlapping elements are allowed; each overlap is listed as a warning naming both elements and the screen (Q8).
+- An override for an element that no longer exists (for example a removed free game) is kept in the JSON but ignored, with a warning.
 - The 4-button limit and other rules in section 11 still apply.
 - Changing a config field that changes an element's shape (for example grid type) keeps its override box; the content re-fits inside it.
 
-### 17.8 Questions for Darshan
+### 17.8 Decisions (Darshan, 2026-12-01)
 
-| # | Question | Proposed default |
+| # | Question | Answer |
 |---|---|---|
-| Q1 | Should a manual edit apply to all screens, or only to the screen where you made it? | All screens |
-| Q2 | Left panel: drag the whole stack as one block, or each button on its own? | Whole stack |
-| Q3 | Bottom ribbon: keep it fixed (as the rules say), or make its items draggable too? | Fixed |
-| Q4 | Snapping to the safe area and other elements, and stopping elements at the safe area edge: OK? | Yes, Alt to turn off snapping |
-| Q5 | Popups and overlays (Buy Feature, Confirm Buy, intro, outro, big win): editable too, or base layout only? | Base layout only |
-| Q6 | Should every text label be editable from the inspector, or only position, size and visibility? | Position, size, visibility, plus the text fields that already exist in the form |
-| Q7 | Undo / redo needed? | Yes, 50 steps |
-| Q8 | Overlapping elements: allow with a warning, or block? | Allow with a warning |
+| Q1 | All screens or one screen | Edits can apply to individual screens whenever needed: All screens by default, This screen only when chosen |
+| Q2 | Left panel: whole stack or each button | Each button individually |
+| Q3 | Bottom ribbon | Stays fixed |
+| Q4 | Snapping | Snap to the safe area and to each other; hold Alt for free movement |
+| Q5 | Popups and overlays | Editable |
+| Q6 | What the inspector edits | Position, size, visibility, plus the existing form text |
+| Q7 | Undo / redo | Yes, 50 steps |
+| Q8 | Overlaps | Allowed, with a warning |
