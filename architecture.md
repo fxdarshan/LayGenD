@@ -1,0 +1,461 @@
+# LayGenD: Architecture
+
+Status: draft for review
+Owner: Darshan
+Date: 2026-12-01
+Source: [problemstatement.md](problemstatement.md) plus Darshan's answers of 2026-12-01 (section 2).
+
+This document says how LayGenD is built: technology, file layout, data model, layout engine, renderer, screen pipeline, UI, export, validation, testing and deployment. Anything still undecided is listed in section 16 and will not be built until answered.
+
+---
+
+## 1. Summary
+
+LayGenD is a client side web app. A config object (game facts) goes through a **layout engine** (pure maths, no drawing) that produces boxes for every element, then a **renderer** draws those boxes as grey wireframe placeholders on an HTML canvas at 2500 x 999 px. A **screen catalogue** decides which screens exist for a config and how each is composed (base scene, dim, overlay). An **exporter** turns canvases into PNG/JPG files and a ZIP.
+
+```
+ config (JSON) ──► validate ──► layout engine ──► renderer ──► canvas 2500x999 ──► PNG / JPG / ZIP
+                      │               │               ▲
+                      ▼               ▼               │
+                  warnings      screen catalogue ─────┘
+```
+
+---
+
+## 2. Decisions from Darshan (2026-12-01)
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Placeholder look | Plain grey wireframe, using different shades of grey. No colour art. |
+| 2 | Palettes | The 5 presets (dark-gothic, candy, ancient-gold, egypt, ocean) are OK. See open question Q1 on how they relate to the grey style. |
+| 3 | Big win tiers | Default BIG WIN 10x, MEGA WIN 25x, EPIC WIN 50x of the bet. The amount shown is money: threshold x bet. |
+| 4 | Free game screens | Free game in-play screen is wanted. Flow: Base game > Buy feature > Free game intro > Free game > Free game outro > Base game. |
+| 5 | Intro / outro prompt | "PRESS ANYWHERE TO CONTINUE" in small font on both intro and outro. No START or CONTINUE button. |
+| 6 | Confirm Buy from popup | Only when there are more than 2 buyable features. |
+| 7 | Left panel | Maximum 4 buttons, for example Buy Free Spins, Buy Super Free Spins, Re-buy, Ante Bet. |
+| 8 | Background | Plain grey gradient. |
+| 9 | Fonts | System fonts. |
+| 10 | Hosting | GitHub Pages is allowed. |
+
+---
+
+## 3. Technology choices
+
+| Choice | Decision | Why |
+|---|---|---|
+| Language | Plain JavaScript (ES2020), no framework, no build step | Opens directly from disk and on GitHub Pages; nothing to install (PS goal 5, AC 11). |
+| Rendering | HTML Canvas 2D at native 2500 x 999 | Pixel exact export (PS 10). |
+| Dependencies | None. ZIP writer and CRC32 are written in house (stored, no compression, since PNG/JPG are already compressed) | PS 10: no external services. |
+| Fonts | System font stack: `"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`, bold weights | Decision 9. Text is measured at draw time, so small metric differences between OSes are absorbed by shrink to fit. |
+| Randomness | Seeded PRNG (mulberry32) | Same seed gives the same image (AC 7, 10). `Math.random` is used only by the Reshuffle button to pick a new seed. |
+| Delivery | One file, `index.html`, with inline CSS and JS | Works by double click, on Pages, and can be emailed. Source sections inside the file mirror the modules in section 4. |
+
+---
+
+## 4. File and module layout
+
+Repository:
+
+```
+/index.html            the whole tool (deployed as is)
+/architecture.md       this document
+/problemstatement.md   requirements
+/README.md             how to use, status
+/references/           layout screenshots (not used at runtime)
+/tests/                Playwright checks (dev only, not deployed)
+  render.spec.js
+  configs/*.json       test configs (one per grid type and buy case)
+```
+
+Logical modules inside `index.html`, in source order. Each is a plain object or a set of functions with no hidden shared state except `cfg`.
+
+| Module | Responsibility | Depends on |
+|---|---|---|
+| `constants` | Canvas and safe area sizes, ribbon box, zone defaults, grey style tokens | none |
+| `config` | Default config, deep merge of imported JSON over defaults, schema normalising (clamp numbers, fill missing fields) | constants |
+| `validate` | Produces a list of warnings and blocking errors (section 11) | config, layout |
+| `rng` | Seeded PRNG, one stream per purpose (symbols, variable reel heights) so changing one never shifts the other | none |
+| `format` | Money formatting (`symbol`, `decimals`), slug for file names | config |
+| `layout` | Pure functions: config + screen state → boxes for every element (section 6). No drawing | constants, config, rng |
+| `draw.primitives` | Rounded rect, wireframe box, label, shrink-to-fit text, word wrap, round button, dim layer | constants |
+| `draw.components` | Background, grid and symbols, logo, mascot, left panel, jackpot bar, backdrop, multiplier tube, win summary, ribbon, top-right buttons, modal shells, cards, bet control, overlays | primitives, layout |
+| `screens` | Screen catalogue: which screens exist for a config, their order, file names and composition recipe (section 8) | layout, components |
+| `export` | Canvas → Blob (PNG/JPG), ZIP writer, file download | screens |
+| `ui` | Form, JSON editor, import/export, tabs, preview, overlay toggle, warnings panel | everything |
+
+Rule: `layout` never touches a canvas, and `draw.*` never decides positions. This keeps the layout testable (Playwright can read boxes and assert they are inside the safe area without pixel analysis).
+
+---
+
+## 5. Data model
+
+### 5.1 Config (JSON)
+
+Same shape as problemstatement.md section 9, with these changes from the decisions in section 2:
+
+```json
+{
+  "gameName": "Placeholder Game",
+  "theme": { "palette": "dark-gothic" },
+  "currency": { "symbol": "$", "decimals": 2 },
+  "credit": 100000.00,
+  "baseBet": 2.00,
+  "grid": { "type": "6x5", "cols": 6, "rows": 5, "rowsPerReel": [3, 5, 7, 6, 4, 5, 2], "rowsFromSeed": false },
+  "symbols": { "high": 4, "low": 6, "lowStyle": "abstract", "specials": ["WILD", "SCATTER", "BONUS"] },
+  "logo": { "position": "top-center", "bannerAboveGrid": false },
+  "mascot": { "enabled": true },
+  "freeGames": [
+    { "name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "Standard free spins", "buyable": true,
+      "introExtraLine": "" },
+    { "name": "Super Free Spins", "spins": 10, "priceMultiplier": 250, "description": "Minimum multiplier 6x", "buyable": true,
+      "introExtraLine": "" }
+  ],
+  "betGroups": [
+    { "name": "Special Bets", "options": [
+      { "name": "Ante Bet 1", "betMultiplier": 1.5, "description": "2x chance of feature" },
+      { "name": "Ante Bet 2", "betMultiplier": 2.5, "description": "5x chance of feature" }
+    ] }
+  ],
+  "jackpots": { "enabled": false, "tiers": [ { "name": "Mini", "value": 50 }, { "name": "Major", "value": 450 }, { "name": "Grand", "value": 15000 }, { "name": "Mega", "value": 1500 } ] },
+  "featureBackdrop": { "enabled": false, "label": "FEATURE BACKDROP" },
+  "multiplierTube": { "enabled": false, "values": ["2x", "15x", "1000x"] },
+  "winSummary": { "enabled": false, "rows": [ { "count": 10, "amount": 2.00 }, { "count": 8, "amount": 0.80 } ] },
+  "bigWins": [ { "name": "BIG WIN", "multiplier": 10 }, { "name": "MEGA WIN", "multiplier": 25 }, { "name": "EPIC WIN", "multiplier": 50 } ],
+  "ribbon": { "message": "HOLD SPACE FOR TURBO SPIN", "secondLine": "", "showLobbyAndClose": false },
+  "rebuyFeature": "Super Free Spins",
+  "export": { "format": "png", "jpgQuality": 0.92, "showSafeArea": false },
+  "seed": 12345
+}
+```
+
+Changes against the problem statement:
+
+| Field | Change | Reason |
+|---|---|---|
+| `theme.primary`, `theme.accent` | Removed from v1 | Decision 1: grey wireframe. Pending Q1. |
+| `bigWins[].amount` | Renamed `multiplier`; screen shows `multiplier x baseBet` as money | Decision 3. |
+| `freeGames[].introExtraLine` | New, optional, empty by default | PS screen 07 mentions an optional extra line. |
+| `featureBackdrop` | New | PS 5.4 lists the backdrop but the PS schema had no field for it. |
+| `grid.rowsFromSeed` | New | PS 5.1: reel heights "entered by the user or generated from the seed". |
+| Free game in-play and outro values | Pending | See Q2 and Q3. |
+
+Normalising rules on import: unknown keys are kept (forward compatible), missing keys take defaults, numbers are clamped (grid 3 to 8, high/low symbols 0 to 8, 7-col reel heights 1 to 12, decimals 0 to 4).
+
+### 5.2 Derived facts (computed, never stored)
+
+| Name | Definition |
+|---|---|
+| `buyables` | `freeGames` with `buyable: true`, in config order |
+| `N` | `buyables.length` |
+| `price(f)` | `f.priceMultiplier x baseBet` |
+| `betCost(o)` | `o.betMultiplier x baseBet` |
+| `bigWinAmount(t)` | `t.multiplier x baseBet` |
+| `rebuyTarget` | buyable feature named `rebuyFeature`, else the first buyable |
+
+### 5.3 Screen state
+
+Every screen is rendered from `(cfg, state)`. `state` holds only per screen differences:
+
+```
+{
+  mode: "base" | "freegame",
+  rebuy: false,                 // show Re-buy button
+  ribbonMessage: null,          // override, e.g. "PLACE YOUR BETS!", "FREE SPINS"
+  ribbonCentre: "message" | "totalBet",
+  feature: <freeGame> | null,   // which free game the screen is about
+  overlay: null | { kind, ... } // popup or full-screen overlay drawn after dimming
+}
+```
+
+---
+
+## 6. Layout engine
+
+All boxes are `{x, y, w, h}` in **safe area coordinates** (origin top-left of the safe area, 1777 x 999). The renderer translates by `x + 361` once.
+
+### 6.1 Fixed constants
+
+| Item | Box (safe coords) |
+|---|---|
+| Safe area | 0, 0, 1777, 999 (canvas x 361 to 2138) |
+| Bottom ribbon | 0, 879, 1777, 120 |
+| Left panel | 40, 130, 300, 720 |
+| Right panel | 1380, 60, 397, 820 |
+| Grid area (before adjustments) | 360, 110, 1000, 760 |
+| Logo, top centre | 588, 0, 600, 130 |
+| Logo, top-left | 40, 0, 300, 130 |
+| Logo, top-right | 1380, 0, 397, 130 (mascot then starts at y 140) |
+| Logo, right side | 1395, 200, 367, 300 (no mascot) |
+
+### 6.2 Grid area adjustments, in order
+
+1. Logo banner above grid (top centre only): grid area top moves to y 140, banner sits at y 8 to 132 across the grid frame width.
+2. Jackpot bar on: a 70 px bar is placed at the top of the grid area, full grid frame width; grid area top moves down 82 px.
+3. Multiplier tube on: grid area width shrinks by 130 px; the tube (110 px wide, grid frame height) sits 16 px right of the frame.
+
+### 6.3 Grid sizing
+
+- Frame padding 14 px.
+- Fixed grids (5x3, 5x4, 6x5, custom): square cells, `cell = min(innerW / cols, innerH / rows)`.
+- 7 column variable: reel width `min(innerW / 7, innerH / 4.2)`; every reel uses the full inner height, split equally between its rows.
+- Frame is centred in the (adjusted) grid area.
+- Warning if any cell side is below 60 px (PS 9).
+
+### 6.4 Left panel stack
+
+Items top to bottom (PS 6), each with a base height:
+
+| Item | Shown when | Height |
+|---|---|---|
+| Buy button per feature | N = 1 or 2 | 130 |
+| "BUY FEATURE / N OPTIONS" | N >= 3 | 130 |
+| Re-buy | Re-buy state | 130 |
+| One button per bet group | always, per group | 150 |
+| Win summary | `winSummary.enabled` | 30 + 56 per row (max 3 rows) |
+| Free game panel (counter + total win) | free game in-play screen, replaces all of the above | see 8.4 |
+
+Width 260 px, gap 16 px. If the stack is taller than the space from y 130 to y 859, all items scale down evenly (minimum 75 percent) and a warning is raised.
+
+**Button limit (decision 7):** at most 4 buttons in the left panel. Counted: buy buttons, BUY FEATURE N OPTIONS, Re-buy, bet group buttons. The count is checked for the worst case screen (the Re-buy state). More than 4 is a blocking error shown in the warnings panel, and the export buttons are disabled until fixed. Whether the win summary counts is Q4.
+
+### 6.5 Ribbon layout (identical on every screen)
+
+| Item | Position (safe coords, ribbon top = 879) |
+|---|---|
+| Menu, sound | circles r 20 at (40, 913) and (40, 963) |
+| Info | circle r 30 at (96, 939) |
+| CREDIT label / value | x 150 / x 270, y 921 |
+| BET label / value | x 150 / x 270, y 961 |
+| Message (1 or 2 lines) | centred at x 905, max width 640 |
+| Bet minus / plus | circles r 34 at (1420, 909) and (1680, 909) |
+| Spin | circle r 84 at (1550, 901), overlaps grid bottom-right as in the references |
+| Autoplay pill | 1470, 961, 160 x 34 |
+| Total bet control (Confirm Buy from side button only) | replaces the message, centred at x 905 |
+
+### 6.6 Modals and overlays
+
+- Modals are centred horizontally in the safe area, vertically in the space above the ribbon, with at least 40 px margin to every safe area edge (PS 8). A modal that would break the margin raises a warning.
+- Card grid in Buy Feature and bet group popups: up to 4 cards in one row; above 4, two rows. Card 300 x 200, gap 22.
+- Full-screen overlays (intro, outro, big win) use the whole safe area above the ribbon; the ribbon stays visible and dimmed.
+
+---
+
+## 7. Renderer and style
+
+### 7.1 Draw order (every screen)
+
+1. Background, full 2500 x 999 (bleed bands included).
+2. Feature backdrop, jackpot bar, grid frame and cells, multiplier tube.
+3. Mascot, left panel, logo, top-right Lobby / Close.
+4. Bottom ribbon.
+5. If the screen has an overlay: dim layer over the whole canvas (black at 60 percent opacity, so the scene shows at about 40 percent brightness, PS 8), then the overlay.
+6. Preview only: safe area overlay (dashed outline, tinted bleed bands). Exported only when "Show safe area in export" is ticked.
+
+### 7.2 Grey wireframe style (decision 1, 8)
+
+All art is greys only. Shades are tokens in `constants` so they can be tuned in one place. Proposed values:
+
+| Token | Hex | Used for |
+|---|---|---|
+| `bgTop` / `bgBottom` | `#4a4a4a` / `#1f1f1f` | Background vertical gradient (decision 8) |
+| `frame` | `#8c8c8c` | Grid frame, modal border |
+| `frameInner` | `#2a2a2a` | Grid inside, modal body |
+| `panel` | `#5c5c5c` | Buttons, cards, logo plate |
+| `panelAlt` | `#707070` | Re-buy button, highlighted card |
+| `symHigh` | `#9e9e9e` | High pay symbol tiles |
+| `symLow` | `#5a5a5a` | Low pay symbol tiles |
+| `symSpecial` | `#c8c8c8` | WILD, SCATTER, BONUS tiles (dashed border) |
+| `line` | `#d0d0d0` | Outlines, 2 to 4 px |
+| `textMain` | `#ffffff` | Labels and values |
+| `textSub` | `#bdbdbd` | Secondary labels, "PRESS ANYWHERE TO CONTINUE" |
+| `dim` | `rgba(0,0,0,0.6)` | Dim layer |
+
+Wireframe conventions:
+
+- Each element is a flat filled rounded box with a light outline and a centred text label naming the element (for example "LOGO: Placeholder Game", "MASCOT").
+- Symbols are distinguished by grey shade and label (H1 to H4, L1 to L6 or A K Q J 10 9, WILD, SCATTER, BONUS), not by colour.
+- No gradients except the background (decision 8). No gloss, no shadows.
+- Buttons that would be red/green in a real game (X / check, CANCEL / YES) are told apart by label and icon only.
+
+### 7.3 Text
+
+- `fitText(str, maxW, size, minSize)`: shrink one step at a time until it fits; if it still does not fit at `minSize`, draw it anyway and raise a warning (PS 9).
+- `wrapText(str, maxW, size, minSize, maxLines)`: word wrap, shrinking the shared size until it fits in `maxLines`.
+- Labels are upper case.
+
+---
+
+## 8. Screen catalogue
+
+Screens follow the flow in decision 4: Base game > Buy feature > Free game intro > Free game > Free game outro > Base game (Re-buy). Bet popups and big wins come after the flow. Numbers below are the proposed file numbers; they replace the numbering in PS 8 (see Q5).
+
+| # | Screen | Exists when | One image per | Composition |
+|---|---|---|---|---|
+| 01 | Base game | always | config | base scene |
+| 02 | Buy Feature popup | N >= 3 | config | base, dim, Buy Feature modal |
+| 03 | Confirm Buy | N >= 1 | buyable feature (Q6 for N >= 3) | N >= 3: base, dim, Confirm modal (back, X, card, CANCEL / YES). N = 1 or 2: base with ribbon centre = Total Bet, dim, price plate with X / check |
+| 04 | Free game intro | per free game | free game | base, dim, intro overlay |
+| 05 | Free game (in play) | per free game | free game | free game scene (8.4) |
+| 06 | Free game outro | per free game | free game | free game scene, dim, outro overlay |
+| 07 | Base game, Re-buy state | N >= 1 | config (`rebuyFeature`) | base scene with Re-buy button |
+| 08 | Bet group popup | per bet group | bet group | base with ribbon message "PLACE YOUR BETS!", dim, cards modal |
+| 09 | Big win | per tier | tier | base, dim, big win overlay |
+
+File name: `{game-slug}_{nn}_{screen}[_{item-slug}].{png|jpg}`, for example `placeholder-game_04_freegame-intro_super-free-spins.png`.
+
+### 8.1 Buy Feature popup (02)
+
+Title "BUY FEATURE", close X top-right, one card per buyable feature (name, price, description), "BASE BET  -  $2.00  +" control below the cards.
+
+### 8.2 Confirm Buy (03)
+
+- From popup (N >= 3, decision 6): modal with back arrow, "CONFIRM BUY", close X, the chosen feature card, CANCEL and YES.
+- From side button (N = 1 or 2): large plate "BUY {FEATURE}" with price, X and check buttons below it, and "TOTAL BET  -  $value  +" in place of the ribbon message.
+
+### 8.3 Free game intro (04)
+
+Full-screen overlay over the dimmed base game:
+
+```
+            {FEATURE NAME}                (large)
+     YOU HAVE WON {spins} FREE SPINS      (medium)
+          {introExtraLine}                (medium, only if set)
+
+     PRESS ANYWHERE TO CONTINUE           (small, textSub)  ← decision 5
+```
+
+### 8.4 Free game in play (05)
+
+The free game version of the base layout (PS 8, screen 08):
+
+- Same background, grid, logo, mascot and ribbon positions.
+- Left panel: all buy, re-buy and bet buttons hidden. In their place, a panel with "FREE SPINS {x} / {n}" and "TOTAL WIN {amount}" (values: Q2).
+- Ribbon message "FREE SPINS". Spin button drawn the same (PS says the ribbon is fixed).
+
+### 8.5 Free game outro (06)
+
+Overlay over the dimmed free game scene:
+
+```
+          CONGRATULATIONS                  (large)
+ YOU HAVE WON {amount} IN {spins} FREE SPINS (medium)
+
+     PRESS ANYWHERE TO CONTINUE           (small, textSub)  ← decision 5
+```
+
+`{amount}` source: Q3.
+
+### 8.6 Bet group popup (08)
+
+Modal titled with the group name, one card per option (name, `betCost`, description), "BASE BET -/+" control, ribbon message "PLACE YOUR BETS!". No option shown as selected.
+
+### 8.7 Big win (09)
+
+Overlay over the dimmed base game: tier name very large in the centre, amount (`multiplier x baseBet`, money format) below it. Default tiers BIG WIN 10x, MEGA WIN 25x, EPIC WIN 50x; the user can add up to 5 tiers.
+
+---
+
+## 9. UI
+
+Single page, two columns (stacks on narrow screens):
+
+- **Left, config form**, grouped: Game (name, currency, credit, base bet, seed, palette), Grid and symbols, Logo and mascot, Free games (list with add/remove; name, spins, price x bet, description, buyable, intro extra line), Re-buy feature, Bet groups (list, each with options), Optional elements (jackpot bar, backdrop, multiplier tube, win summary), Big wins (list, max 5), Ribbon, Export. Under the form, a raw JSON editor with "Apply JSON".
+- **Top bar**: Import JSON, Export JSON, Reset to defaults.
+- **Right, preview**: screen tabs in catalogue order, the selected screen scaled to fit, safe area overlay toggle (on by default in preview), Reshuffle, Download this screen, Download all screens (ZIP).
+- **Warnings panel** under the preview: all warnings and errors for all screens, not just the visible one.
+
+Form and JSON editor read and write the same `cfg`. Every change re-renders the visible screen on the next animation frame; warnings are recomputed over all screens.
+
+---
+
+## 10. Export
+
+- Each screen renders on an offscreen 2500 x 999 canvas; preview scaling never touches the export path (AC 1).
+- PNG via `canvas.toBlob("image/png")`; JPG via `canvas.toBlob("image/jpeg", jpgQuality)`. JPG gets an opaque background since the background is always drawn full canvas.
+- ZIP: all screens plus `{game-slug}_config.json`, so the set can be regenerated (PS goal 6, AC 10).
+- Download via an object URL and a temporary `<a download>` element (works in Chrome, Edge, Firefox, Safari).
+
+---
+
+## 11. Validation
+
+| Check | Level | Source |
+|---|---|---|
+| Any grid cell under 60 px | warning | PS 9 |
+| Text does not fit at minimum size | warning | PS 9 |
+| Left panel scaled to fit | warning | PS 6.4 |
+| More than 4 left panel buttons on any screen | error (export disabled) | decision 7 |
+| Modal breaks 40 px safe area margin | warning | PS 8 |
+| Any layout box outside the safe area | error (should never happen; guards regressions) | PS 4 |
+| `rebuyFeature` not a buyable feature | warning, falls back to first buyable | PS 6.2 |
+| Invalid JSON on import | error message, config unchanged | PS 10 |
+
+The buy feature rule (PS 6.1) is derived from `N` only and cannot be overridden.
+
+---
+
+## 12. Determinism
+
+- Symbol placement uses `rng(seed)` drawn in a fixed cell order (reel by reel, top to bottom).
+- 7-col reel heights, when `rowsFromSeed` is on, use a separate stream `rng(seed ^ constant)`.
+- No time, locale or window size enters the render. Money formatting uses a fixed `en-US` grouping with the configured symbol and decimals.
+- Re-importing an exported JSON gives byte identical PNGs in the same browser (AC 10).
+
+---
+
+## 13. Testing
+
+`tests/render.spec.js` (Playwright, Chromium; run locally, not part of the deployed page). The page exposes `window.LayGenD` (screens, layout, render, loadConfig, warnings) for these checks.
+
+| Test | Covers |
+|---|---|
+| Every screen of every test config is exactly 2500 x 999, PNG and JPG | AC 1 |
+| All layout boxes of every screen lie inside 0..1777 x 0..999 | AC 2 |
+| Ribbon region pixels identical across base scene screens of one config | AC 3 |
+| N = 2: two buy buttons stacked (same x, different y), no Buy Feature popup screen. N = 4: one N OPTIONS button, popup with 4 cards. Re-buy price equals buy price | AC 4 |
+| Price text equals `priceMultiplier x baseBet` formatted | AC 5 |
+| Four logo positions; right side has no mascot box | AC 6 |
+| Each grid type renders; same seed twice gives identical data URLs | AC 7 |
+| Screen list for the typical config matches section 8 | AC 8 |
+| Export JSON, re-import, compare images | AC 10 |
+| More than 4 buttons gives a blocking error | decision 7 |
+
+Manual check per release: open `index.html` from disk in Chrome, Edge, Firefox and Safari (AC 11).
+
+---
+
+## 14. Deployment
+
+- Work happens on a feature branch and goes to `main` through a pull request.
+- GitHub Pages serves `main` from the repository root (decision 10), so the tool is at `https://fxdarshan.github.io/LayGenD/`. Pages is switched on after the first pull request merges.
+- `index.html` is also usable straight from a clone or a download.
+- The `references/` folder is not loaded by the tool. Its public visibility is a separate decision for Darshan and is not changed by this work.
+
+---
+
+## 15. Build order (after this document is approved)
+
+1. Constants, config, normalising, format, rng.
+2. Layout engine with box tests (sections 6, 13).
+3. Grey wireframe primitives and components (section 7).
+4. Screens 01, 07 (base, re-buy), then 02, 03 (buy flow).
+5. Screens 04, 05, 06 (free game flow).
+6. Screens 08, 09 (bet popups, big wins).
+7. UI form, JSON editor, warnings, export, ZIP.
+8. Tests, README, Pages.
+
+Note: an early prototype of screens 01 to 06 (old numbering) is on branch `claude/project-thread-hib1po`. It was built before this document and uses colour; it will be reworked to match this architecture once approved.
+
+---
+
+## 16. Open questions (not built until answered)
+
+| # | Question |
+|---|---|
+| Q1 | Grey wireframe vs the 5 palettes: should the palettes be 5 different grey shade sets, or colour themes kept for a later version while v1 is grey only? |
+| Q2 | Free game in-play: what should the counter and total win show? For example a fixed "FREE SPINS 3 / 10" and "TOTAL WIN $0.00", or per-feature config fields? |
+| Q3 | Free game outro: where does the won amount come from? A per-feature config field (for example `outroWin`), or a multiple of the bet? |
+| Q4 | Does the win summary panel count toward the 4-button limit, or only buttons? |
+| Q5 | Is the screen numbering in section 8 (following your flow) right, or keep the numbering from the problem statement? |
+| Q6 | With 3 or more features, Confirm Buy from popup: one image per feature, or one image for a single chosen feature? |
+| Q7 | Free game in-play: should the logo, mascot and grid stay identical to the base game, or does the free game have its own look (for example a different background shade or a "FREE SPINS" banner)? |
