@@ -95,7 +95,7 @@ Same shape as problemstatement.md section 9, with these changes from the decisio
 
 ```json
 {
-  "gameName": "Placeholder Game",
+  "gameName": "Game Logo",
   "currency": { "symbol": "$", "decimals": 2 },
   "credit": 100000.00,
   "baseBet": 2.00,
@@ -274,7 +274,7 @@ All art is greys only. Shades are tokens in `constants` so they can be tuned in 
 
 Wireframe conventions:
 
-- Each element is a flat filled rounded box with a light outline and a centred text label naming the element (for example "LOGO: Placeholder Game", "MASCOT").
+- Each element is a flat filled rounded box with a light outline and a centred text label naming the element (for example "LOGO: Game Logo", "MASCOT").
 - Symbols are distinguished by grey shade and label (H1 to H4, L1 to L6 or A K Q J 10 9, WILD, SCATTER, BONUS), not by colour.
 - No gradients except the background (decision 8). No gloss, no shadows.
 - Buttons that would be red/green in a real game (X / check, CANCEL / YES) are told apart by label and icon only.
@@ -665,4 +665,5 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 | Five big win tiers: Nice Win, Mega Win, Superb, Sensational, Super Sensational | 8.7 and decision 3: new default tiers, 10x / 25x / 50x / 100x / 250x proposed |
 | Text overflowed a resized popup; all text should auto adjust | 17: popup parts move and scale with a resized popup; every text drawer fits both width and height of its box (down to 6 px with a warning); bet controls scale as a whole. See edge-cases.md 13 |
 | Fix all edge case gaps | 11: duplicate free game, tier or bet group names are an error; numbers clamped (spins >= 1, money >= 0) with warnings for 0; empty bet group warning; file names keep letters of any script; cut-down imports warn. See edge-cases.md |
+| Snapping to edge, mid, top, bottom; centre when nothing to snap | 17: snap lines from the safe area, play area, container and other elements; the container centre pulls hardest; Centre buttons and C / V keys. See ux-improvements.md |
 | Mascot ran into the spin button | 6: mascot box height 740 (ends at y 800, above the spin button top at y 817) |

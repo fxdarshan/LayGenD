@@ -88,13 +88,15 @@
         <label>W <input type="number" id="insW" step="1"></label>
         <label>H <input type="number" id="insH" step="1"></label>
         <label><input type="checkbox" id="insVis"> Visible</label>
+        <button id="insCentreH" title="Centre horizontally in its container (C)">Centre ↔</button>
+        <button id="insCentreV" title="Centre vertically in its container (V)">Centre ↕</button>
         <button id="insReset">Reset element</button>
         <button id="insResetAll">Reset all edits</button>
         <button id="btnUndo" title="Ctrl+Z">Undo</button>
         <button id="btnRedo" title="Ctrl+Shift+Z">Redo</button>
       </div>
       <div class="toolbar" id="insFields"></div>
-      <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the safe area and to each other; hold Alt to move freely. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
+      <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other (pink: elements, green: container edges, yellow: container centre, which pulls hardest); hold Alt to move freely. Centre ↔ / Centre ↕ (keys C / V) centre the selection in its container. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
     </div>
     <div id="warnings"></div>
   </section>
@@ -113,7 +115,7 @@ const RIBBON = { x: 0, y: 879, w: 1777, h: 120 };
 
 /* ---------- default config (problemstatement.md section 9) ---------- */
 const DEFAULT_CONFIG = {
-  gameName: "Placeholder Game",
+  gameName: "Game Logo",
   currency: { symbol: "$", decimals: 2 },
   credit: 100000.00,
   baseBet: 2.00,
@@ -1209,19 +1211,47 @@ function hitTest(p) {
 }
 
 /* snapping: safe area edges and centre lines, and edges / centres of other elements (Q4) */
+/* Snap lines (Darshan, 2026-12-01): left / centre / right and top / middle / bottom of the safe area,
+   of the play area above the ribbon, of the element's container (its popup) and of every other element.
+   Centre lines of the container pull harder (SNAP_CENTRE), so a box lands centred when nothing else is near. */
+const SNAP_CENTRE = 18;
+function containerOf(self) {
+  const p = self.parent && findEl(self.parent);
+  return p ? p.box : { x: 0, y: 0, w: SAFE_W, h: RIBBON.y };   // popup parts: their popup; others: the play area above the ribbon
+}
 function snapLines(self) {
-  const xs = [0, SAFE_W / 2, SAFE_W], ys = [0, H / 2, H];
+  const xs = [], ys = [];
+  const addBox = (b, kind, centreKind = kind) => {
+    xs.push({ v: b.x, kind }, { v: b.x + b.w / 2, kind: centreKind }, { v: b.x + b.w, kind });
+    ys.push({ v: b.y, kind }, { v: b.y + b.h / 2, kind: centreKind }, { v: b.y + b.h, kind });
+  };
+  addBox({ x: 0, y: 0, w: SAFE_W, h: H }, "safe");
+  addBox(containerOf(self), "container", "centre");
   for (const e of allEls()) {
-    if (e === self || e.hidden || !e.essential || e.parent === self.id || e.id === "ribbon") continue;
+    if (e === self || e.hidden || !e.essential || e.parent === self.id) continue;
     if (e.layer !== self.layer) continue;
-    xs.push(e.box.x, e.box.x + e.box.w / 2, e.box.x + e.box.w); ys.push(e.box.y, e.box.y + e.box.h / 2, e.box.y + e.box.h);
+    if (e.id === "ribbon") { ys.push({ v: RIBBON.y, kind: "safe" }); continue; }   // the top of the ribbon
+    addBox(e.box, "element");
   }
   return { xs, ys };
 }
-function snap1(vals, lines) {  // best offset to move any of vals onto a line
+function snap1(vals, lines) {  // best offset to move any of vals onto a line; container centre lines pull harder
   let best = null;
-  for (const v of vals) for (const l of lines) { const d = l - v; if (Math.abs(d) <= SNAP && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, l }; }
+  for (const v of vals) for (const l of lines) {
+    const d = l.v - v, lim = l.kind === "centre" ? SNAP_CENTRE : SNAP;
+    const score = Math.abs(d) - (l.kind === "centre" ? 0.5 : 0);   // on a tie, centring wins
+    if (Math.abs(d) <= lim && (!best || score < best.score)) best = { d, l: l.v, kind: l.kind, score };
+  }
   return best;
+}
+/* Centre the selected element in its container (inspector buttons and C / V keys). */
+function centreSelected(axis) {
+  const e = selectedId && findEl(selectedId); if (!e || !e.editable) return;
+  const c = containerOf(e), b = { ...e.box };
+  if (axis !== "v") b.x = c.x + (c.w - b.w) / 2;
+  if (axis !== "h") b.y = c.y + (c.h - b.h) / 2;
+  const cb = clampBox(b, limitBoxOf(e));
+  writeOverride(e, { x: Math.round(cb.x), y: Math.round(cb.y) }); renderStage(); checkpoint(); onChange(false);
 }
 
 function drawSelection() {
@@ -1229,7 +1259,7 @@ function drawSelection() {
   const ctx = stage.getContext("2d"), r = stage.getBoundingClientRect(), k = W / Math.max(1, r.width);
   ctx.save(); ctx.translate(SAFE_X, 0);
   ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 1.5 * k; ctx.setLineDash([6 * k, 4 * k]);
-  for (const g of guides) { ctx.beginPath(); if (g.x !== undefined) { ctx.moveTo(g.x, 0); ctx.lineTo(g.x, H); } else { ctx.moveTo(-SAFE_X, g.y); ctx.lineTo(SAFE_W + SAFE_X, g.y); } ctx.stroke(); }
+  for (const g of guides) { ctx.strokeStyle = g.kind === "centre" ? "#ffd43b" : g.kind === "container" ? "#69db7c" : "#ff4fd8"; ctx.beginPath(); if (g.x !== undefined) { ctx.moveTo(g.x, 0); ctx.lineTo(g.x, H); } else { ctx.moveTo(-SAFE_X, g.y); ctx.lineTo(SAFE_W + SAFE_X, g.y); } ctx.stroke(); }
   ctx.setLineDash([]);
   if (e) {
     const b = e.box;
@@ -1275,17 +1305,17 @@ stage.addEventListener("pointermove", ev => {
     b = { x: b0.x + dx, y: b0.y + dy, w: b0.w, h: b0.h };
     if (L) {
       const sx = snap1([b.x, b.x + b.w / 2, b.x + b.w], L.xs), sy = snap1([b.y, b.y + b.h / 2, b.y + b.h], L.ys);
-      if (sx) { b.x += sx.d; guides.push({ x: sx.l }); }
-      if (sy) { b.y += sy.d; guides.push({ y: sy.l }); }
+      if (sx) { b.x += sx.d; guides.push({ x: sx.l, kind: sx.kind }); }
+      if (sy) { b.y += sy.d; guides.push({ y: sy.l, kind: sy.kind }); }
     }
   } else {
     const h = drag.handle; let x1 = b0.x, y1 = b0.y, x2 = b0.x + b0.w, y2 = b0.y + b0.h;
     if (h.includes("w")) x1 += dx; if (h.includes("e")) x2 += dx; if (h.includes("n")) y1 += dy; if (h.includes("s")) y2 += dy;
     if (L) {
-      if (h.includes("w")) { const s1 = snap1([x1], L.xs); if (s1) { x1 += s1.d; guides.push({ x: s1.l }); } }
-      if (h.includes("e")) { const s1 = snap1([x2], L.xs); if (s1) { x2 += s1.d; guides.push({ x: s1.l }); } }
-      if (h.includes("n")) { const s1 = snap1([y1], L.ys); if (s1) { y1 += s1.d; guides.push({ y: s1.l }); } }
-      if (h.includes("s")) { const s1 = snap1([y2], L.ys); if (s1) { y2 += s1.d; guides.push({ y: s1.l }); } }
+      if (h.includes("w")) { const s1 = snap1([x1], L.xs); if (s1) { x1 += s1.d; guides.push({ x: s1.l, kind: s1.kind }); } }
+      if (h.includes("e")) { const s1 = snap1([x2], L.xs); if (s1) { x2 += s1.d; guides.push({ x: s1.l, kind: s1.kind }); } }
+      if (h.includes("n")) { const s1 = snap1([y1], L.ys); if (s1) { y1 += s1.d; guides.push({ y: s1.l, kind: s1.kind }); } }
+      if (h.includes("s")) { const s1 = snap1([y2], L.ys); if (s1) { y2 += s1.d; guides.push({ y: s1.l, kind: s1.kind }); } }
     }
     b = { x: Math.min(x1, x2 - 10), y: Math.min(y1, y2 - 10), w: Math.max(10, x2 - x1), h: Math.max(10, y2 - y1) };
     if (ev.shiftKey && h.length === 2) {  // keep aspect ratio on corner handles
@@ -1310,7 +1340,12 @@ document.addEventListener("keydown", ev => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y" && !typing) { ev.preventDefault(); redo(); return; }
   if (typing || !selectedId) return;
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
-  if (!d) { if (ev.key === "Escape") { selectedId = null; renderStage(); } return; }
+  if (!d) {
+    if (ev.key === "Escape") { selectedId = null; renderStage(); }
+    else if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "c" || ev.key === "C")) centreSelected("h");
+    else if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "v" || ev.key === "V")) centreSelected("v");
+    return;
+  }
   ev.preventDefault();
   const e = findEl(selectedId); if (!e || !e.editable) return;
   const step = ev.shiftKey ? 10 : 1, b = clampBox({ ...e.box, x: e.box.x + d[0] * step, y: e.box.y + d[1] * step }, limitBoxOf(e));
@@ -1331,7 +1366,7 @@ function updateInspector() {
   const fields = { insX: "x", insY: "y", insW: "w", insH: "h" };
   for (const [id, k] of Object.entries(fields)) { const inp = $("#" + id); if (document.activeElement !== inp) inp.value = e ? Math.round(e.box[k]) : ""; inp.disabled = !e || !e.editable || ((k === "w" || k === "h") && !e.resizable); }
   $("#insVis").checked = e ? !e.hidden : false;
-  $("#insVis").disabled = $("#insReset").disabled = !e || !e.editable;
+  $("#insVis").disabled = $("#insReset").disabled = $("#insCentreH").disabled = $("#insCentreV").disabled = !e || !e.editable;
   const F = $("#insFields"), key = e ? e.id + "|" + e.fields.map(f => f.path).join(",") : "";
   if (F.dataset.key !== key) {
     F.dataset.key = key; F.innerHTML = "";
@@ -1351,6 +1386,8 @@ $("#insVis").addEventListener("change", () => { const e = selectedId && findEl(s
 $("#insEl").addEventListener("change", () => { selectedId = $("#insEl").value || null; syncScope(selectedId && findEl(selectedId)); renderStage(); });
 /* show the layer an edited element comes from; an unedited element keeps the current choice */
 function syncScope(e) { if (e && e.source !== "auto") document.querySelector(`input[name=scope][value=${e.source === "screen" ? "screen" : "all"}]`).checked = true; }
+$("#insCentreH").addEventListener("click", () => centreSelected("h"));
+$("#insCentreV").addEventListener("click", () => centreSelected("v"));
 $("#insReset").addEventListener("click", () => { const e = selectedId && findEl(selectedId); if (!e || !e.editable) return; resetElement(e); checkpoint(); onChange(false); });
 $("#insResetAll").addEventListener("click", () => { if (!confirmResetAll()) return; cfg.layoutOverrides = { all: {}, screens: {} }; checkpoint(); onChange(false); });
 function confirmResetAll() { const b = $("#insResetAll"); if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "Reset all edits"; return true; } b.dataset.armed = "1"; b.textContent = "Click again to reset all"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Reset all edits"; }, 3000); return false; }

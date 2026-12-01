@@ -18,11 +18,11 @@ Grey wireframe mockups (shades of grey, grey gradient background, system fonts),
 
 01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x by default, max 5 tiers)
 
-Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Edge cases and their status: [edge-cases.md](edge-cases.md), checked by `node tests/edge-check.js`.
+Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Usability plan: [ux-improvements.md](ux-improvements.md). Edge cases and their status: [edge-cases.md](edge-cases.md), checked by `node tests/edge-check.js`.
 
 ## Editing by hand
 
-Click any element in the preview to select it, then drag to move or pull a handle to resize (Shift keeps the shape). Elements snap to the safe area and to each other; hold Alt to move freely. Arrow keys nudge 1 px (Shift: 10 px). The Edit panel under the preview shows X / Y / W / H, Visible, the element's text fields, "All screens" or "This screen only", Reset, and Undo / Redo (50 steps). Popups and overlays are editable too; the bottom ribbon is fixed. Click the logo to change the game name, and click the bottom ribbon to change credit and bet. Edits are saved in the config JSON (`layoutOverrides`).
+Click any element in the preview to select it, then drag to move or pull a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other; the container centre pulls hardest, and Centre ↔ / Centre ↕ (C / V) centre the selection. Hold Alt to move freely. Arrow keys nudge 1 px (Shift: 10 px). The Edit panel under the preview shows X / Y / W / H, Visible, the element's text fields, "All screens" or "This screen only", Reset, and Undo / Redo (50 steps). Popups and overlays are editable too; the bottom ribbon is fixed. Click the logo to change the game name, and click the bottom ribbon to change credit and bet. Edits are saved in the config JSON (`layoutOverrides`).
 
 ## Checks
 

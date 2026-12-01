@@ -168,6 +168,27 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   await settle();
   check((await box('01_base', 'logo')).x >= x0 + 5, 'cannot undo past 50 steps');
 
+  // 14. centre snapping and centre buttons (Darshan, 2026-12-01)
+  await load({}); await show('01_base');
+  const bt = await box('01_base', 'left.bet.0');
+  await dragBy('01_base', 'left.bet.0', (888.5 + 14) - (bt.x + bt.w / 2), 0, { alt: false });
+  const bt2 = await box('01_base', 'left.bet.0');
+  check(Math.abs(bt2.x + bt2.w / 2 - 888.5) <= 1, 'element centre snaps to the container centre from 14 px ' + JSON.stringify(bt2));
+  await page.evaluate(() => LayGenD.editor.select('mascot')); await settle();
+  await page.click('#insCentreH'); await settle();
+  const ms = await box('01_base', 'mascot');
+  check(Math.abs(ms.x + ms.w / 2 - 888.5) <= 1, 'Centre ↔ centres the element in the play area ' + JSON.stringify(ms));
+  await page.click('#insCentreV'); await settle();
+  const ms2 = await box('01_base', 'mascot');
+  check(Math.abs(ms2.y + ms2.h / 2 - 879 / 2) <= 1, 'Centre ↕ centres the element vertically above the ribbon ' + JSON.stringify(ms2));
+  await load(JSON.parse(fs.readFileSync(path.join(__dirname, 'configs/four-buy.json'), 'utf8')));
+  await show('02_buy-feature-popup');
+  await page.evaluate(() => LayGenD.editor.select('modal.card.0')); await settle();
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('c'); await settle();
+  const md = await box('02_buy-feature-popup', 'modal'), cd = await box('02_buy-feature-popup', 'modal.card.0');
+  check(Math.abs(cd.x + cd.w / 2 - (md.x + md.w / 2)) <= 1, 'C key centres a popup part in its popup');
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);
