@@ -1,11 +1,11 @@
 # LayGenD: Architecture
 
-Status: draft for review
+Status: v1, open questions resolved 2026-12-01
 Owner: Darshan
 Date: 2026-12-01
 Source: [problemstatement.md](problemstatement.md) plus Darshan's answers of 2026-12-01 (section 2).
 
-This document says how LayGenD is built: technology, file layout, data model, layout engine, renderer, screen pipeline, UI, export, validation, testing and deployment. Anything still undecided is listed in section 16 and will not be built until answered.
+This document says how LayGenD is built: technology, file layout, data model, layout engine, renderer, screen pipeline, UI, export, validation, testing and deployment. Section 16 records how the follow-up questions were resolved.
 
 ---
 
@@ -27,7 +27,7 @@ LayGenD is a client side web app. A config object (game facts) goes through a **
 | # | Topic | Decision |
 |---|---|---|
 | 1 | Placeholder look | Plain grey wireframe, using different shades of grey. No colour art. |
-| 2 | Palettes | The 5 presets (dark-gothic, candy, ancient-gold, egypt, ocean) are OK. See open question Q1 on how they relate to the grey style. |
+| 2 | Palettes | Dropped for v1: wireframes are grey only (see Q1 in section 16). |
 | 3 | Big win tiers | Default BIG WIN 10x, MEGA WIN 25x, EPIC WIN 50x of the bet. The amount shown is money: threshold x bet. |
 | 4 | Free game screens | Free game in-play screen is wanted. Flow: Base game > Buy feature > Free game intro > Free game > Free game outro > Base game. |
 | 5 | Intro / outro prompt | "PRESS ANYWHERE TO CONTINUE" in small font on both intro and outro. No START or CONTINUE button. |
@@ -96,7 +96,6 @@ Same shape as problemstatement.md section 9, with these changes from the decisio
 ```json
 {
   "gameName": "Placeholder Game",
-  "theme": { "palette": "dark-gothic" },
   "currency": { "symbol": "$", "decimals": 2 },
   "credit": 100000.00,
   "baseBet": 2.00,
@@ -106,9 +105,9 @@ Same shape as problemstatement.md section 9, with these changes from the decisio
   "mascot": { "enabled": true },
   "freeGames": [
     { "name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "Standard free spins", "buyable": true,
-      "introExtraLine": "" },
+      "introExtraLine": "", "outroWin": 500 },
     { "name": "Super Free Spins", "spins": 10, "priceMultiplier": 250, "description": "Minimum multiplier 6x", "buyable": true,
-      "introExtraLine": "" }
+      "introExtraLine": "", "outroWin": 500 }
   ],
   "betGroups": [
     { "name": "Special Bets", "options": [
@@ -132,12 +131,12 @@ Changes against the problem statement:
 
 | Field | Change | Reason |
 |---|---|---|
-| `theme.primary`, `theme.accent` | Removed from v1 | Decision 1: grey wireframe. Pending Q1. |
+| `theme` (palette, primary, accent) | Removed from v1 | Decision 1: grey wireframe; Q1. |
 | `bigWins[].amount` | Renamed `multiplier`; screen shows `multiplier x baseBet` as money | Decision 3. |
 | `freeGames[].introExtraLine` | New, optional, empty by default | PS screen 07 mentions an optional extra line. |
 | `featureBackdrop` | New | PS 5.4 lists the backdrop but the PS schema had no field for it. |
 | `grid.rowsFromSeed` | New | PS 5.1: reel heights "entered by the user or generated from the seed". |
-| Free game in-play and outro values | Pending | See Q2 and Q3. |
+| `freeGames[].outroWin` | New, money amount shown on the outro, default 500 | Q3. |
 
 Normalising rules on import: unknown keys are kept (forward compatible), missing keys take defaults, numbers are clamped (grid 3 to 8, high/low symbols 0 to 8, 7-col reel heights 1 to 12, decimals 0 to 4).
 
@@ -216,7 +215,7 @@ Items top to bottom (PS 6), each with a base height:
 
 Width 260 px, gap 16 px. If the stack is taller than the space from y 130 to y 859, all items scale down evenly (minimum 75 percent) and a warning is raised.
 
-**Button limit (decision 7):** at most 4 buttons in the left panel. Counted: buy buttons, BUY FEATURE N OPTIONS, Re-buy, bet group buttons. The count is checked for the worst case screen (the Re-buy state). More than 4 is a blocking error shown in the warnings panel, and the export buttons are disabled until fixed. Whether the win summary counts is Q4.
+**Button limit (decision 7):** at most 4 buttons in the left panel. Counted: buy buttons, BUY FEATURE N OPTIONS, Re-buy, bet group buttons. The win summary is not a button and does not count (Q4). The count is checked for the worst case screen (the Re-buy state). More than 4 is a blocking error shown in the warnings panel, and the export buttons are disabled until fixed.
 
 ### 6.5 Ribbon layout (identical on every screen)
 
@@ -287,13 +286,13 @@ Wireframe conventions:
 
 ## 8. Screen catalogue
 
-Screens follow the flow in decision 4: Base game > Buy feature > Free game intro > Free game > Free game outro > Base game (Re-buy). Bet popups and big wins come after the flow. Numbers below are the proposed file numbers; they replace the numbering in PS 8 (see Q5).
+Screens follow the flow in decision 4: Base game > Buy feature > Free game intro > Free game > Free game outro > Base game (Re-buy). Bet popups and big wins come after the flow. Numbers below are the file numbers; they replace the numbering in PS 8 (Q5). Free game screens 04 to 06 are produced per free game, in that order for each.
 
 | # | Screen | Exists when | One image per | Composition |
 |---|---|---|---|---|
 | 01 | Base game | always | config | base scene |
 | 02 | Buy Feature popup | N >= 3 | config | base, dim, Buy Feature modal |
-| 03 | Confirm Buy | N >= 1 | buyable feature (Q6 for N >= 3) | N >= 3: base, dim, Confirm modal (back, X, card, CANCEL / YES). N = 1 or 2: base with ribbon centre = Total Bet, dim, price plate with X / check |
+| 03 | Confirm Buy | N >= 1 | N = 1 or 2: each side button. N >= 3: one image, using the first buyable feature (Q6) | N >= 3: base, dim, Confirm modal (back, X, card, CANCEL / YES). N = 1 or 2: base with ribbon centre = Total Bet, dim, price plate with X / check |
 | 04 | Free game intro | per free game | free game | base, dim, intro overlay |
 | 05 | Free game (in play) | per free game | free game | free game scene (8.4) |
 | 06 | Free game outro | per free game | free game | free game scene, dim, outro overlay |
@@ -328,8 +327,8 @@ Full-screen overlay over the dimmed base game:
 
 The free game version of the base layout (PS 8, screen 08):
 
-- Same background, grid, logo, mascot and ribbon positions.
-- Left panel: all buy, re-buy and bet buttons hidden. In their place, a panel with "FREE SPINS {x} / {n}" and "TOTAL WIN {amount}" (values: Q2).
+- Same background, grid, logo, mascot and ribbon as the base game; no separate free game look (Q7).
+- Left panel: all buy, re-buy and bet buttons hidden. In their place, one panel with "FREE SPINS 1 / {spins}" and "TOTAL WIN $0.00" as placeholder values (Q2).
 - Ribbon message "FREE SPINS". Spin button drawn the same (PS says the ribbon is fixed).
 
 ### 8.5 Free game outro (06)
@@ -343,7 +342,7 @@ Overlay over the dimmed free game scene:
      PRESS ANYWHERE TO CONTINUE           (small, textSub)  ← decision 5
 ```
 
-`{amount}` source: Q3.
+`{amount}` is the feature's `outroWin` field (Q3).
 
 ### 8.6 Bet group popup (08)
 
@@ -444,18 +443,20 @@ Manual check per release: open `index.html` from disk in Chrome, Edge, Firefox a
 7. UI form, JSON editor, warnings, export, ZIP.
 8. Tests, README, Pages.
 
-Note: an early prototype of screens 01 to 06 (old numbering) is on branch `claude/project-thread-hib1po`. It was built before this document and uses colour; it will be reworked to match this architecture once approved.
+Status: all steps done on branch `claude/project-thread-hib1po` except Pages, which follows the merge to `main`.
 
 ---
 
-## 16. Open questions (not built until answered)
+## 16. Follow-up questions and resolutions
 
-| # | Question |
-|---|---|
-| Q1 | Grey wireframe vs the 5 palettes: should the palettes be 5 different grey shade sets, or colour themes kept for a later version while v1 is grey only? |
-| Q2 | Free game in-play: what should the counter and total win show? For example a fixed "FREE SPINS 3 / 10" and "TOTAL WIN $0.00", or per-feature config fields? |
-| Q3 | Free game outro: where does the won amount come from? A per-feature config field (for example `outroWin`), or a multiple of the bet? |
-| Q4 | Does the win summary panel count toward the 4-button limit, or only buttons? |
-| Q5 | Is the screen numbering in section 8 (following your flow) right, or keep the numbering from the problem statement? |
-| Q6 | With 3 or more features, Confirm Buy from popup: one image per feature, or one image for a single chosen feature? |
-| Q7 | Free game in-play: should the logo, mascot and grid stay identical to the base game, or does the free game have its own look (for example a different background shade or a "FREE SPINS" banner)? |
+Darshan's answer (2026-12-01): "doesn't matter as we're creating just wireframes". Each was resolved with the simplest option:
+
+| # | Question | Resolution |
+|---|---|---|
+| Q1 | Grey wireframe vs the 5 palettes | No palettes. Grey only; `theme` removed from the config. |
+| Q2 | Free game in-play counter and total win | Fixed placeholders: "FREE SPINS 1 / {spins}" and "TOTAL WIN $0.00". |
+| Q3 | Outro won amount | Per-feature `outroWin` field, default 500, shown in money format. |
+| Q4 | Does the win summary count toward the 4-button limit | No, only buttons count. |
+| Q5 | Screen numbering | Section 8 numbering, following Darshan's flow. |
+| Q6 | Confirm Buy from popup (N >= 3) | One image, using the first buyable feature. |
+| Q7 | Free game in-play look | Same as base game; only the left panel and ribbon message change. |

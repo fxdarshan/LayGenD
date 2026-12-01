@@ -76,7 +76,6 @@ const RIBBON = { x: 0, y: 879, w: 1777, h: 120 };
 /* ---------- default config (problemstatement.md section 9) ---------- */
 const DEFAULT_CONFIG = {
   gameName: "Placeholder Game",
-  theme: { palette: "dark-gothic" },
   currency: { symbol: "$", decimals: 2 },
   credit: 100000.00,
   baseBet: 2.00,
@@ -85,8 +84,8 @@ const DEFAULT_CONFIG = {
   logo: { position: "top-center", bannerAboveGrid: false },
   mascot: { enabled: true },
   freeGames: [
-    { name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Standard free spins", buyable: true, introExtraLine: "" },
-    { name: "Super Free Spins", spins: 10, priceMultiplier: 250, description: "Minimum multiplier 6x", buyable: true, introExtraLine: "" }
+    { name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Standard free spins", buyable: true, introExtraLine: "", outroWin: 500 },
+    { name: "Super Free Spins", spins: 10, priceMultiplier: 250, description: "Minimum multiplier 6x", buyable: true, introExtraLine: "", outroWin: 500 }
   ],
   betGroups: [
     { name: "Special Bets", options: [
@@ -370,6 +369,7 @@ function drawMascot(ctx, L) {
 /* Left panel stack. state: { rebuy: bool } */
 function leftItems(state) {
   const items = [], b = buyables();
+  if (state.mode === "freegame") return [{ type: "fgPanel", f: state.feature, h: 300 }];  // architecture 8.4
   if (b.length === 1 || b.length === 2) b.forEach(f => items.push({ type: "buy", f, h: 130 }));
   else if (b.length >= 3) items.push({ type: "buyN", n: b.length, h: 130 });
   if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", f: rebuyTarget(), h: 130 });
@@ -408,6 +408,13 @@ function drawLeftPanel(ctx, L, state) {
       rr(ctx, tx, ty, tw, th, th / 2); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.stroke();
       ctx.beginPath(); ctx.arc(tx + th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
       text(ctx, "OFF", tx + tw - 14, ty + th / 2 + 1, { size: 18 * k, align: "right", color: G.textSub });
+    } else if (it.type === "fgPanel") {
+      plate(ctx, x, y, bw, h, 24, G.frameInner, G.line, 4);
+      text(ctx, "FREE SPINS", x + bw / 2, y + h * 0.15, { size: 30 * k, maxW: bw - 30 });
+      text(ctx, `1 / ${it.f.spins}`, x + bw / 2, y + h * 0.36, { size: 54 * k, maxW: bw - 30 });
+      ctx.strokeStyle = G.frame; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 20, y + h * 0.53); ctx.lineTo(x + bw - 20, y + h * 0.53); ctx.stroke();
+      text(ctx, "TOTAL WIN", x + bw / 2, y + h * 0.66, { size: 30 * k, maxW: bw - 30 });
+      text(ctx, money(0), x + bw / 2, y + h * 0.85, { size: 46 * k, maxW: bw - 30 });
     } else if (it.type === "summary") {
       rr(ctx, x, y, bw, h, 18); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = t.accent; ctx.stroke();
       it.rows.forEach((r, i) => {
@@ -584,6 +591,15 @@ function drawFreeGameIntro(ctx, f) {
   if (f.introExtraLine) text(ctx, String(f.introExtraLine).toUpperCase(), cx, a.y + 500, { size: 40, maxW: a.w - 420, color: G.textSub });
   pressAnywhere(ctx, { x: a.x, y: a.y, w: a.w, h: a.h - 40 });
 }
+function drawFreeGameOutro(ctx, f) {
+  const a = overlayArea(), cx = a.x + a.w / 2;
+  plate(ctx, a.x + 160, a.y + 40, a.w - 320, a.h - 80, 30, G.frameInner, G.frame, 4);
+  text(ctx, "FREE GAME OUTRO", a.x + 180, a.y + 66, { size: 16, align: "left", color: G.textSub, weight: "600" });
+  text(ctx, "CONGRATULATIONS", cx, a.y + 230, { size: 110, maxW: a.w - 420, minSize: 40 });
+  text(ctx, `YOU HAVE WON ${money(+f.outroWin || 0)}`, cx, a.y + 400, { size: 60, maxW: a.w - 420 });
+  text(ctx, `IN ${f.spins} FREE SPINS`, cx, a.y + 475, { size: 44, maxW: a.w - 420, color: G.textSub });
+  pressAnywhere(ctx, { x: a.x, y: a.y, w: a.w, h: a.h - 40 });
+}
 function drawBigWin(ctx, tier) {
   const a = overlayArea(), cx = a.x + a.w / 2;
   plate(ctx, a.x + 220, a.y + 150, a.w - 440, 260, 40, G.panel, G.line, 5);
@@ -595,20 +611,27 @@ function drawBigWin(ctx, tier) {
 
 /* ---------- screen list ---------- */
 function screens() {
+  // Order follows Darshan's flow (architecture 8): base > buy > intro > free game > outro > base (re-buy), then bet popups and big wins.
   const list = [], b = buyables(), nb = b.length;
-  list.push({ id: "base", file: "base", label: "01 Base game", draw: ctx => drawBase(ctx) });
-  if (nb && rebuyTarget()) list.push({ id: "rebuy", file: "rebuy", label: "02 Re-buy state", draw: ctx => drawBase(ctx, { rebuy: true }) });
+  const over = (state, fn) => ctx => { drawBase(ctx, state); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); fn(ctx); ctx.restore(); };
+  const add = (nn, screen, item, label, draw) => list.push({ id: nn + screen + (item || ""), nn, file: screen + (item ? "_" + slug(item) : ""), label: nn + " " + label, draw });
+  add("01", "base", null, "Base game", ctx => drawBase(ctx));
   if (nb >= 3) {
-    list.push({ id: "buy-popup", file: "buy-feature-popup", label: "03 Buy Feature popup", draw: ctx => { drawBase(ctx); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawBuyPopup(ctx); ctx.restore(); } });
-    b.forEach((f, i) => list.push({ id: "confirm-popup-" + i, file: "confirm-buy-" + slug(f.name), label: "04 Confirm Buy: " + f.name, draw: ctx => { drawBase(ctx); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawConfirmFromPopup(ctx, f); ctx.restore(); } }));
-  } else if (nb >= 1) {
-    b.forEach((f, i) => list.push({ id: "confirm-side-" + i, file: "confirm-buy-" + slug(f.name), label: "05 Confirm Buy: " + f.name, draw: ctx => { drawBase(ctx, { ribbon: { hideMessage: true } }); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawTotalBetControl(ctx); drawConfirmFromSide(ctx, f); ctx.restore(); } }));
+    add("02", "buy-feature-popup", null, "Buy Feature popup", over({}, drawBuyPopup));
+    add("03", "confirm-buy", b[0].name, "Confirm Buy: " + b[0].name, over({}, ctx => drawConfirmFromPopup(ctx, b[0])));  // one image (Q6)
+  } else {
+    b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, over({ ribbon: { hideMessage: true } }, ctx => { drawTotalBetControl(ctx); drawConfirmFromSide(ctx, f); })));
   }
-  cfg.betGroups.forEach((g, i) => list.push({ id: "bets-" + i, file: slug(g.name) + "-popup", label: "06 " + g.name + " popup", draw: ctx => { drawBase(ctx, { ribbon: { message: "PLACE YOUR BETS!" } }); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawBetGroupPopup(ctx, g); ctx.restore(); } }));
-  cfg.freeGames.forEach((f, i) => list.push({ id: "intro-" + i, file: "freegame-intro-" + slug(f.name), label: "07 Intro: " + f.name, draw: ctx => { drawBase(ctx); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawFreeGameIntro(ctx, f); ctx.restore(); } }));
-  // 08 free game in play and 09 outro: waiting on architecture Q2, Q3, Q7. Numbering waits on Q5.
-  cfg.bigWins.slice(0, 5).forEach((t, i) => list.push({ id: "bigwin-" + i, file: "bigwin-" + slug(t.name), label: "10 " + t.name, draw: ctx => { drawBase(ctx); dim(ctx); ctx.save(); ctx.translate(SAFE_X, 0); drawBigWin(ctx, t); ctx.restore(); } }));
-  return list.map((s, i) => ({ ...s, nn: String(s.label.slice(0, 2)) }));
+  cfg.freeGames.forEach(f => {
+    const fg = { mode: "freegame", feature: f, ribbon: { message: "FREE SPINS" } };
+    add("04", "freegame-intro", f.name, "Intro: " + f.name, over({}, ctx => drawFreeGameIntro(ctx, f)));
+    add("05", "freegame", f.name, "Free game: " + f.name, ctx => drawBase(ctx, fg));
+    add("06", "freegame-outro", f.name, "Outro: " + f.name, over(fg, ctx => drawFreeGameOutro(ctx, f)));
+  });
+  if (nb && rebuyTarget()) add("07", "rebuy", null, "Re-buy state", ctx => drawBase(ctx, { rebuy: true }));
+  cfg.betGroups.forEach(g => add("08", "bet-popup", g.name, g.name + " popup", over({ ribbon: { message: "PLACE YOUR BETS!" } }, ctx => drawBetGroupPopup(ctx, g))));
+  cfg.bigWins.slice(0, 5).forEach(t => add("09", "bigwin", t.name, t.name, over({}, ctx => drawBigWin(ctx, t))));
+  return list;
 }
 
 function render(canvas, screen, overlay) {
@@ -709,7 +732,7 @@ function buildForm() {
     field("Credit", "credit", "number", { step: "0.01" }),
     field("Base bet", "baseBet", "number", { step: "0.01" }),
     field("Seed", "seed", "number")
-  ], "Style is grey wireframe. Palette presets are pending (architecture Q1)."));
+  ], "Style is grey wireframe (no palettes)."));
 
   const g = cfg.grid;
   F.appendChild(fs("Grid", [
@@ -741,12 +764,13 @@ function buildForm() {
       field("Price × bet", `freeGames.${i}.priceMultiplier`, "number"),
       field("Description", `freeGames.${i}.description`),
       field("Buyable", `freeGames.${i}.buyable`, "checkbox", { rebuild: true }),
-      field("Intro extra line", `freeGames.${i}.introExtraLine`));
+      field("Intro extra line", `freeGames.${i}.introExtraLine`),
+      field("Outro win amount", `freeGames.${i}.outroWin`, "number", { step: "0.01" }));
     return d;
   });
   const bNames = buyables().map(f => f.name);
   F.appendChild(fs("Free games and buy feature", [...fg,
-    btn("Add free game", () => { cfg.freeGames.push({ name: "Free Spins " + (cfg.freeGames.length + 1), spins: 10, priceMultiplier: 100, description: "", buyable: true, introExtraLine: "" }); onChange(true); }),
+    btn("Add free game", () => { cfg.freeGames.push({ name: "Free Spins " + (cfg.freeGames.length + 1), spins: 10, priceMultiplier: 100, description: "", buyable: true, introExtraLine: "", outroWin: 500 }); onChange(true); }),
     bNames.length ? field("Re-buy feature", "rebuyFeature", "select", { options: bNames }) : null
   ], "1 buyable: one button. 2: two stacked priced buttons. 3+: one BUY FEATURE / N OPTIONS button and popup."));
 

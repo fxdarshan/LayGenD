@@ -9,17 +9,22 @@ Open `index.html` in Chrome, Edge, Firefox or Safari. Nothing to install, no net
 - Left: config form, plus Import / Export JSON and a raw JSON editor.
 - Right: screen tabs, live preview (safe area overlay toggle), "Download this screen" and "Download all screens (ZIP)".
 
-## Status (work in progress)
+## What it produces
 
-Style: grey wireframe (shades of grey), grey gradient background, system fonts.
+Grey wireframe mockups (shades of grey, grey gradient background, system fonts), one image per screen, in this order:
 
-Built: canvas and safe area, layout zones, grids (5x3, 5x4, 6x5, 7 column variable, custom), logo positions, mascot, jackpot bar, feature backdrop, multiplier tube, win summary, fixed bottom ribbon, buy feature rule (1 / 2 stacked / 3+ popup), Re-buy state, Buy Feature popup, Confirm Buy (popup and side button), bet group popups, free game intro ("PRESS ANYWHERE TO CONTINUE"), big wins (10x / 25x / 50x bet by default, up to 5 tiers), 4-button limit on the left panel (blocks export), PNG/JPG/ZIP export, seeded symbols.
+01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (BIG 10x, MEGA 25x, EPIC 50x by default, up to 5 tiers)
 
-Pending (see architecture.md section 16): palettes vs grey (Q1), free game in-play (Q2, Q7), outro amount (Q3), win summary vs button limit (Q4), screen numbering (Q5), Confirm Buy images (Q6).
+Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md).
+
+## Checks
+
+`node tests/render-check.js` renders every screen for six configs and checks size, determinism, the button limit and page errors (needs Playwright with Chromium).
 
 ## Files
 
 - [architecture.md](architecture.md): how the tool is built, decisions and open questions.
 - [problemstatement.md](problemstatement.md): full problem statement, layout rules, screens, inputs and acceptance criteria.
 - `index.html`: the whole tool (single file).
+- `tests/render-check.js`: automated render checks.
 - `references/`: layout reference screenshots (third-party games, layout reference only).
