@@ -1,0 +1,1 @@
+{ "logo": {"position":"top-right"}, "grid": {"type":"custom","cols":8,"rows":8}, "currency": {"symbol":"€","decimals":0}, "baseBet": 1.5 }

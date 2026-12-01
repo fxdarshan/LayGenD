@@ -857,7 +857,7 @@ $("#btnDownload").onclick = async () => { const s = screens().find(s => s.id ===
 $("#btnZip").onclick = downloadAll;
 
 // expose for automated checks
-window.LayGenD = { screens, render, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, computeLayout, warnings: () => [...warnings], errors: () => [...errors] };
+window.LayGenD = { screens, render, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
 buildForm(); refresh();
 </script>
 </body>

@@ -1,0 +1,3 @@
+{ "logo": {"position":"top-center","bannerAboveGrid":true}, "multiplierTube": {"enabled":true},
+  "winSummary": {"enabled":true,"rows":[{"count":10,"amount":2},{"count":8,"amount":0.8},{"count":8,"amount":2.8}]},
+  "ribbon": {"secondLine":"8x  PAYS $0.80","showLobbyAndClose":true} }

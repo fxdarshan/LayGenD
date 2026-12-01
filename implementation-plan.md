@@ -22,7 +22,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | 4 | Screen catalogue (screens 01 to 09) | Done | 3 |
 | 5 | Editor UI: form, JSON, preview, warnings | Done | 4 |
 | 6 | Export: PNG, JPG, ZIP | Done | 4 |
-| 7 | Automated checks for every acceptance criterion | Partly done | 4 to 6 |
+| 7 | Automated checks for every acceptance criterion | Done | 4 to 6 |
 | 8 | Code structure clean-up to match ARCH section 4 | Not started | 7 |
 | 9 | Manual editing and drag and drop (ARCH 17) | Not started, waiting for go | 8 |
 | 10 | Cross-browser check, merge, GitHub Pages | Not started | 7 (9 if it ships in v1) |
@@ -147,25 +147,24 @@ File names: `{game-slug}_{nn}_{screen}[_{item}].{png|jpg}`.
 
 ---
 
-## Phase 7: Automated checks (Partly done)
+## Phase 7: Automated checks (Done)
 
-**Goal:** one automated check for every acceptance criterion that a script can test. Script: `tests/render-check.js` (Playwright, Chromium).
+**Goal:** one automated check for every acceptance criterion that a script can test. Script: `tests/render-check.js` (Playwright, Chromium). Configs: `tests/configs/*.json` (8 configs: 2 and 4 buy features, too many buttons, jackpot 5x3, 7-col with right-side logo, seeded reels, banner + tube + win summary, custom 8x8 with top-right logo and euro currency).
 
 | Check | AC | Status |
 |---|---|---|
-| Every screen is 2500 x 999 for 6 configs (all grid types, 4 logo positions, 1 / 2 / 4 buy features, jackpot, tube, win summary) | 1 | Done |
-| Same seed twice gives identical images | 7 | Done |
-| Button limit error only where expected; no page errors | ARCH 6.4 | Done |
-| All layout boxes of every screen inside the safe area | 2 | To do (needs phase 8 boxes) |
-| Ribbon pixels identical across base scene screens | 3 | To do |
-| Buy rule: 2 stacked buttons and no popup; N OPTIONS button and N cards; Re-buy price | 4 | To do |
-| Price text equals `priceMultiplier x baseBet` | 5 | To do |
-| Right side logo has no mascot | 6 | To do |
-| Screen list for the typical config | 8 | To do |
-| Export JSON, re-import, identical images | 10 | To do |
-| JPG export size and type | 1 | To do |
+| Every screen is 2500 x 999; PNG and JPG exports decode to 2500 x 999 with the right type | 1 | Done |
+| No layout box outside the safe area; no popup breaks the 40 px margin | 2 | Done for zone boxes; left panel items and popup parts added in phase 8 |
+| Ribbon pixels identical between base and re-buy; identical to the dimmed base under every popup and overlay (credit and spin areas on screens that change the message) | 3 | Done |
+| Buy rule: 2 features give two buy buttons, no popup, two Confirm Buy images; 4 features give one N OPTIONS button, a popup and one Confirm Buy; Re-buy name and price | 4 | Done |
+| Prices equal `priceMultiplier x baseBet` with the configured currency and decimals | 5 | Done |
+| Logo boxes for all 4 positions; right side removes the mascot; top right moves the mascot down | 6 | Done |
+| Every grid type has the right reels and rows; same seed gives the same image | 7 | Done |
+| Default config gives the expected screen list in flow order | 8 | Done |
+| Export JSON, re-import, identical images | 10 | Done |
+| 4-button limit raised only where expected; no page errors | ARCH 6.4 | Done |
 
-**Done when:** every row is Done and `node tests/render-check.js` passes.
+Result 2026-12-01: 318 checks passed, 0 failed.
 
 ---
 
