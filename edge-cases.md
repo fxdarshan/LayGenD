@@ -1,10 +1,10 @@
 # LayGenD edge cases and corner scenarios
 
-This file lists the edge cases and corner scenarios for LayGenD, and what the tool does in each one. It was written 2026-12-01 against the current `index.html`.
+This file lists the edge cases and corner scenarios for LayGenD, and what the tool does in each one. It was written 2026-12-01 against the current `index.html`, and updated the same day after Darshan asked for all 5 gaps to be fixed and for text to always fit its box.
 
 Every row was checked in one of three ways:
 - the code paths listed below
-- the automated checks (`tests/render-check.js`, `tests/editor-check.js`)
+- the automated checks (`tests/render-check.js`, `tests/editor-check.js`, `tests/edge-check.js`)
 - a one-off probe run in Chromium on the same day
 
 **Status key**
@@ -50,7 +50,7 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | 2.12 | The win summary is on | Not counted as a button toward the limit of 4 | Handled |
 | 2.13 | The Re-buy feature names a free game that is not buyable, or was renamed or removed | Falls back to the first buyable feature | Handled |
 | 2.14 | A bet group has 1 option | Reads "1 OPTION" (singular) | Handled |
-| 2.15 | A bet group has 0 options (all removed) | The button reads "0 OPTIONS" and the popup has no cards. No warning | Gap |
+| 2.15 | A bet group has 0 options (all removed) | Warning: "Bet group … has no options." | Tested |
 | 2.16 | No bet groups | No bet button and no bet popup screen | Handled (probe) |
 | 2.17 | One buy button is moved | The other left buttons stay where they are and do not jump | Tested |
 
@@ -59,9 +59,9 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | # | Scenario | What happens | Status |
 |---|---|---|---|
 | 3.1 | Very long free game name | The button title wraps to 3 lines and shrinks. Card and overlay titles wrap to 2 lines. A warning fires only if it still does not fit at the minimum size. The file name gets very long | Handled (probe: no warning for a 52-character name) |
-| 3.2 | Two free games with the same name | Their screens get the same key and file name, so in the ZIP one image overwrites the other, and "This screen only" edits are shared. No warning | **Gap** |
-| 3.3 | Spins = 0 or negative | Shows "YOU HAVE WON 0 FREE SPINS" and "1 / 0". No clamp, no warning | **Gap** |
-| 3.4 | Price × bet = 0 or negative | The price shows $0.00 or a negative amount. No warning | **Gap** |
+| 3.2 | Two free games with the same name (ignoring case and spacing) | Error: "Two free games are both called …". Export is blocked until one is renamed. "Add" always picks an unused name | Tested |
+| 3.3 | Spins = 0 or negative | Clamped to at least 1 | Tested |
+| 3.4 | Price × bet = 0 or negative | Negative is clamped to 0. Warning: "… has a price of 0." Outro win is also at least 0 | Tested |
 | 3.5 | Multiplier meter switched off for a free game | The meter disappears from that free game's in-play screen only | Handled |
 | 3.6 | Meter value empty, 0 or not a number | Clamped to at least 1 (default 2) | Handled |
 | 3.7 | Old config with no meter fields | The meter is switched on with value 2 | Handled |
@@ -72,11 +72,11 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | # | Scenario | What happens | Status |
 |---|---|---|---|
 | 4.1 | Default tiers | NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x. The multipliers are proposed and waiting for Darshan's OK | Tested (screen list) |
-| 4.2 | More than 5 tiers in imported JSON | Cut to the first 5 without a message | Handled (probe) |
+| 4.2 | More than 5 tiers in imported JSON | Cut to the first 5. Warning: "Only the first 5 big win tiers are used; N more … were left out." | Tested |
 | 4.3 | All tiers removed | No big win screens | Handled (probe) |
-| 4.4 | Two tiers with the same name | Duplicate screen key and file name, as in 3.2 | **Gap** |
+| 4.4 | Two tiers with the same name | Error, as in 3.2. Duplicate bet group names are also an error | Tested |
 | 4.5 | Longest default name (SUPER SENSATIONAL) | Fits on one line | Handled (checked by eye) |
-| 4.6 | Multiplier 0, negative or not a number | Shows $0.00 or a negative amount | **Gap** |
+| 4.6 | Multiplier 0, negative or not a number | Clamped to at least 0. Warning: "Big win … has a multiplier of 0." | Tested |
 | 4.7 | Add tier when 5 already exist | The Add button is hidden | Handled |
 
 ## 5. Money, credit and bet
@@ -86,7 +86,7 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | 5.1 | Prices are features × base bet, in money format | For example $200.00, $1,000.00 and €375 | Tested |
 | 5.2 | Decimals outside 0 to 4 | Clamped to 0 to 4 | Handled (probe: 9 → 4) |
 | 5.3 | Empty currency symbol | Numbers show with no symbol | Handled |
-| 5.4 | Credit negative, base bet 0 or negative | Shown as typed ($-5.00, $0.00), and every price and big win becomes $0.00. No warning | **Gap** |
+| 5.4 | Credit negative, base bet 0 or negative | Both clamped to at least 0. Warning when base bet is 0: "Base bet is 0, so every price and win shows 0." Bet option multipliers are at least 0 | Tested |
 | 5.5 | Very large values (bet 1,000,000 × 99,999) | The text shrinks to fit. A warning fires if it still overflows | Handled |
 | 5.6 | Editing credit and bet | Click the bottom ribbon and use the Credit and Base bet fields (the Game panel was removed) | Tested |
 
@@ -96,7 +96,7 @@ Message types: **Warning** is shown under the preview, and export still works. *
 |---|---|---|---|
 | 6.1 | Game name edited | Click the logo; the inspector shows the Game name field | Tested |
 | 6.2 | Empty game name | The logo is empty and file names start with `game_` | Handled |
-| 6.3 | Non-Latin game name (for example Japanese) | The logo shows it, but file names fall back to `game_` because the slug keeps only a to z and 0 to 9 | Gap (minor) |
+| 6.3 | Non-Latin game name (for example Japanese or Russian) | Letters of any script are kept in file names and screen keys (`ドラゴン-龍_01_base.png`). Punctuation becomes `-` | Tested |
 | 6.4 | Very long game name | The logo text wraps and shrinks. File names get long | Handled |
 
 ## 7. Grid and symbols
@@ -119,7 +119,7 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | 8.1 | Logo top-center, top-left, top-right, right-side | Correct boxes. Top-right puts the mascot below the logo. Right-side removes the mascot | Tested |
 | 8.2 | Unknown logo position | Falls back to top-center | Handled |
 | 8.3 | Mascot near the spin button | The mascot box ends at y 800, above the spin button (top at y 817) | Handled |
-| 8.4 | Jackpot tiers over 4, tube values over 5, win summary rows over 3 | Cut to the maximum without a message | Handled |
+| 8.4 | Jackpot tiers over 4, tube values over 5, win summary rows over 3 | Cut to the maximum, with a warning naming how many were left out. The warning clears on the next clean load | Tested |
 | 8.5 | Jackpot bar, backdrop, multiplier tube and win summary on together | All drawn. Overlap is checked only for edited elements (see 9.6) | Tested (banner-tube-summary config) |
 | 8.6 | Feature backdrop | Not essential, so it never triggers overlap warnings | Handled |
 
@@ -150,7 +150,7 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | 10.2 | Apply JSON with a syntax error | Message: "The JSON is not valid: …" | Handled |
 | 10.3 | JSON missing fields (older version) | Missing fields are filled from the defaults | Handled |
 | 10.4 | JSON with unknown extra fields | Kept and ignored | Handled |
-| 10.5 | Wrong types (text where a number should be) | Numbers that matter are clamped to defaults. Some text-in-number fields render as typed | Gap (minor) |
+| 10.5 | Wrong types (text where a number should be) | Every money, count and multiplier field is turned into a number and clamped, falling back to its default | Handled |
 | 10.6 | Form picker after removing the last item of a list | The picker shows no item, with only Add | Handled |
 | 10.7 | Form sections | Only one is open at a time, and it stays open after a change | Handled |
 | 10.8 | Typing a number field empty mid-edit | Ignored until it is a number again | Handled |
@@ -164,7 +164,7 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | 11.3 | Team link: viewer declines the save prompt | Nothing is saved, and no error is shown | Handled |
 | 11.4 | Team link: saving not available (some Android apps) | Message asks them to open the page in a browser on a computer | Handled |
 | 11.5 | Opened as a local file (outside the team link) | Saves as a normal browser download | Handled |
-| 11.6 | Duplicate file names in the ZIP | See 3.2 and 4.4 | **Gap** |
+| 11.6 | Duplicate file names in the ZIP | Cannot happen: duplicate names are an error and block export (3.2, 4.4) | Tested |
 | 11.7 | JPG quality outside 0.1 to 1 | Clamped | Handled |
 
 ## 12. Ribbon
@@ -175,23 +175,29 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | 12.2 | Ribbon unchanged by any drag and drop edit | Unchanged | Tested |
 | 12.3 | Long ribbon message | Shrinks to fit. Warning if it still overflows | Handled |
 
-## 13. Browsers and devices
+## 13. Text fitting when elements are resized
+
+Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adjusts any window". The bug: narrowing the free game outro made "CONGRATULATIONS" and "YOU HAVE WON $500.00" spill out of the popup.
 
 | # | Scenario | What happens | Status |
 |---|---|---|---|
-| 13.1 | Chrome (Chromium) | All automated checks run here | Tested |
-| 13.2 | Edge, Firefox, Safari | Not yet checked | Manual (Darshan / team) |
-| 13.3 | Small laptop screen | The form scrolls, and the preview scales to fit | Manual |
-| 13.4 | Portrait / mobile layout | Deferred until landscape is signed off | Not built |
+| 13.1 | A popup or overlay is resized (outro, intro, Confirm Buy plate, Buy Feature and bet popups) | Its parts move and scale with it. Every text part shrinks or wraps to fit its new box | Tested (5 popup sizes, down to 30 x 40 percent) |
+| 13.2 | One element is resized (buy and bet buttons, logo, big win plates, multiplier meter, free spins panel) | Its text follows both the width and the height of the box | Tested (40 x 50 percent) |
+| 13.3 | Text that would only fit below its normal minimum size | It still shrinks to fit (down to 6 px), with a warning: "Text … was shrunk below N px to fit its box." | Handled |
+| 13.4 | Bet controls (BASE BET, TOTAL BET) resized | The whole control scales into its box, keeping its shape | Handled |
+| 13.5 | Element made larger | Text grows with buttons, plates and text parts | Handled |
+
+## 14. Browsers and devices
+
+| # | Scenario | What happens | Status |
+|---|---|---|---|
+| 14.1 | Chrome (Chromium) | All automated checks run here | Tested |
+| 14.2 | Edge, Firefox, Safari | Not yet checked | Manual (Darshan / team) |
+| 14.3 | Small laptop screen | The form scrolls, and the preview scales to fit | Manual |
+| 14.4 | Portrait / mobile layout | Deferred until landscape is signed off | Not built |
 
 ---
 
-## Gaps for a decision
+## Gaps
 
-None of these have been changed. Say which ones to fix:
-
-1. **Duplicate free game or big win tier names** (3.2, 4.4, 11.6). Proposed fix: an error, "Two free games are both called X", or automatic `-2` file suffixes.
-2. **Zero or negative numbers** for spins, price × bet, tier multiplier, credit and base bet (3.3, 3.4, 4.6, 5.4). Proposed fix: clamp spins to at least 1 and other values to at least 0, with a warning for 0.
-3. **Bet group with no options** (2.15). Proposed fix: a warning.
-4. **Non-Latin game names in file names** (6.3). Proposed fix: keep the characters the file system allows instead of falling back to `game_`.
-5. **Silent cut-offs** (4.2, 8.4). Proposed fix: a warning when imported JSON has more tiers, jackpot tiers, tube values or summary rows than allowed.
+All 5 gaps found on 2026-12-01 were fixed the same day at Darshan's request ("All"): duplicate names, zero or negative numbers, empty bet groups, non-Latin file names and silent cut-downs. `tests/edge-check.js` covers each one. No open gaps remain. Only the manual browser checks (14.2, 14.3) are still to do.

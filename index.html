@@ -173,7 +173,7 @@ function money(v) {
   const s = Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
   return cfg.currency.symbol + s;
 }
-function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game"; }
+function slug(s) { return String(s).normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "game"; }  // keeps letters of any script (edge case 6.3)
 function hexToRgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map(c => c + c).join(""); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 function rgbToHex(r, g, b) { return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join(""); }
 function shade(hex, amt) { const [r, g, b] = hexToRgb(hex); const t = amt < 0 ? 0 : 255, p = Math.abs(amt); return rgbToHex(r + (t - r) * p, g + (t - g) * p, b + (t - b) * p); }
@@ -187,27 +187,34 @@ function plate(ctx, x, y, w, h, r, fill, stroke, lw = 4) {
 function text(ctx, str, x, y, { size = 32, color = "#fff", align = "center", baseline = "middle", maxW = 0, minSize = 12, stroke = null, font = FONT, weight = "800" } = {}) {
   let s = size;
   ctx.font = `${weight} ${s}px ${font}`;
-  if (maxW) { while (s > minSize && ctx.measureText(str).width > maxW) { s -= 1; ctx.font = `${weight} ${s}px ${font}`; } if (ctx.measureText(str).width > maxW) warnings.add(`Text "${str}" is too long for its box even at minimum size.`); }
+  if (maxW) {
+    // shrink to fit; below minSize only as a last resort (with a warning), so text never spills out of its box
+    while (s > 6 && ctx.measureText(str).width > maxW) { s -= 1; ctx.font = `${weight} ${s}px ${font}`; }
+    if (s < minSize) warnings.add(`Text "${str}" was shrunk below ${Math.round(minSize)} px to fit its box.`);
+  }
   ctx.textAlign = align; ctx.textBaseline = baseline;
   if (stroke) { ctx.lineJoin = "round"; ctx.lineWidth = Math.max(3, s / 7); ctx.strokeStyle = stroke; ctx.strokeText(str, x, y); }
   ctx.fillStyle = color; ctx.fillText(str, x, y);
   return s;
 }
 /* Wrap words into at most maxLines lines that fit maxW at a shared size. */
-function wrapLines(ctx, str, maxW, size, minSize, maxLines) {
+function wrapLines(ctx, str, maxW, size, minSize, maxLines, maxH = Infinity, lineGap = 1.05) {
   const words = String(str).split(/\s+/).filter(Boolean);
-  for (let s = size; s >= minSize; s--) {
+  for (let s = Math.floor(size); s >= Math.min(6, minSize); s--) {
     ctx.font = `800 ${s}px ${FONT}`;
     const lines = []; let cur = "";
     for (const w of words) { const t = cur ? cur + " " + w : w; if (ctx.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; } }
     if (cur) lines.push(cur);
-    if (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= maxW)) return { lines, size: s };
+    if (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= maxW) && lines.length * s * lineGap <= maxH) {
+      if (s < minSize) warnings.add(`Text "${str}" was shrunk below ${Math.round(minSize)} px to fit its box.`);
+      return { lines, size: s };
+    }
   }
   warnings.add(`Text "${str}" does not fit its box.`);
   return { lines: [str], size: minSize };
 }
-function textBlock(ctx, str, cx, cy, maxW, { size = 32, minSize = 14, maxLines = 3, color = "#fff", stroke = "rgba(0,0,0,.6)", lineGap = 1.05 } = {}) {
-  const { lines, size: s } = wrapLines(ctx, str, maxW, size, minSize, maxLines);
+function textBlock(ctx, str, cx, cy, maxW, { size = 32, minSize = 14, maxLines = 3, color = "#fff", stroke = "rgba(0,0,0,.6)", lineGap = 1.05, maxH = Infinity } = {}) {
+  const { lines, size: s } = wrapLines(ctx, str, maxW, size, Math.min(minSize, size), maxLines, maxH, lineGap);
   const lh = s * lineGap, top = cy - (lines.length - 1) * lh / 2;
   lines.forEach((l, i) => text(ctx, l, cx, top + i * lh, { size: s, color, stroke }));
   return lines.length * lh;
@@ -342,7 +349,8 @@ function layoutLeft(state, panel) {
   }
   let y = panel.y;
   for (const it of items) {
-    const bw = (it.type === "summary" || it.type === "fgPanel" ? 260 : it.type === "meter" ? 230 : BTN.w) * k, h = it.h * k;  // panels keep their old width
+    it.w0 = it.type === "summary" || it.type === "fgPanel" ? 260 : it.type === "meter" ? 230 : BTN.w;
+    const bw = it.w0 * k, h = it.h * k;  // panels keep their old width
     it.box = { x: panel.x + (panel.w - bw) / 2, y, w: bw, h }; y += h + gap;
   }
   return items;
@@ -365,7 +373,7 @@ const circleBox = (cx, cy, r) => ({ x: cx - r, y: cy - r, w: r * 2, h: r * 2 });
    ========================================================================= */
 /* el(id, box, draw, opts): opts.editable (default true), opts.resizable (default true), opts.parent, opts.essential (default true) */
 function el(id, box, draw, opts = {}) {
-  return { id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, auto: { x: box.x, y: box.y, w: box.w, h: box.h }, draw, editable: opts.editable !== false, resizable: opts.resizable !== false, selectable: opts.editable !== false || !!opts.selectable, parent: opts.parent || null, essential: opts.essential !== false, fields: opts.fields || [] };
+  return { id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, auto: { x: box.x, y: box.y, w: box.w, h: box.h }, auto0: { x: box.x, y: box.y, w: box.w, h: box.h }, draw, editable: opts.editable !== false, resizable: opts.resizable !== false, selectable: opts.editable !== false || !!opts.selectable, parent: opts.parent || null, essential: opts.essential !== false, fields: opts.fields || [] };
 }
 
 function baseElements(state = {}) {
@@ -406,7 +414,7 @@ function cardsModalElements(title, entries, betLabel) {
     const rowW = inRow * cw + (inRow - 1) * gap, x0 = m.x + (m.w - rowW) / 2;
     out.push(el("modal.card." + i, { x: x0 + c * (cw + gap), y: m.y + 110 + r * (ch + gap), w: cw, h: ch }, (ctx, b) => drawCard(ctx, b, e.title, e.value, e.desc, e.highlight), { ...P, fields: e.fields || [] }));
   });
-  out.push(el("modal.betControl", betControlBox(m.x + m.w / 2, m.y + m.h - 135), (ctx, b) => drawBetControl(ctx, b, betLabel, money(cfg.baseBet)), P));
+  out.push(el("modal.betControl", betControlBox(m.x + m.w / 2, m.y + m.h - 135), (ctx, b, e) => fitDraw(ctx, b, e.auto0.w, e.auto0.h, bb => drawBetControl(ctx, bb, betLabel, money(cfg.baseBet))), P));
   return out;
 }
 const betControlBox = (cx, y) => ({ x: cx - 241, y: y - 20, w: 482, h: 117 });
@@ -427,7 +435,7 @@ function confirmPopupElements(f) {
 function confirmSideElements(f) {
   const w = 760, h = 540, x = (SAFE_W - w) / 2, y = 90, P = { parent: "plate" }, t = theme();
   return [
-    el("totalBet", { x: 905 - 192, y: RIBBON.y + 4, w: 384, h: 96 }, drawTotalBetControl),  // over the ribbon message, undimmed
+    el("totalBet", { x: 905 - 192, y: RIBBON.y + 4, w: 384, h: 96 }, (ctx, b) => fitDraw(ctx, b, 384, 96, bb => drawTotalBetControl(ctx, bb))),  // over the ribbon message, undimmed
     el("plate", { x, y, w, h }, drawOctPlate),
     el("plate.title", { x: x + 60, y: y + 50, w: w - 120, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, ("BUY " + f.name).toUpperCase(), { size: 92, minSize: 30, maxLines: 2, color: t.accent, stroke: shade(t.primary, -0.7) }), { ...P, fields: fgFields(f) }),
     el("plate.price", textBox(x + w / 2, y + 380, w - 120, 100), (ctx, b) => drawTextEl(ctx, b, money(priceOf(f)), { size: 100, stroke: "rgba(0,0,0,.6)" }), P),
@@ -538,8 +546,8 @@ function drawJackpots(ctx, j) {
   tiers.forEach((tr, i) => {
     const x = j.x + i * (w + gap);
     plate(ctx, x, j.y, w, j.h, j.h / 2, i % 2 ? G.panel : G.panelAlt, G.line, 3);
-    text(ctx, String(tr.name).toUpperCase(), x + 18, j.y + j.h / 2, { size: 26, align: "left", maxW: w * 0.4, stroke: "rgba(0,0,0,.5)", color: t.accent });
-    text(ctx, money(tr.value), x + w - 18, j.y + j.h / 2, { size: 28, align: "right", maxW: w * 0.52, stroke: "rgba(0,0,0,.5)" });
+    text(ctx, String(tr.name).toUpperCase(), x + 18, j.y + j.h / 2, { size: Math.min(26, j.h * 0.4), minSize: 8, align: "left", maxW: w * 0.4, stroke: "rgba(0,0,0,.5)", color: t.accent });
+    text(ctx, money(tr.value), x + w - 18, j.y + j.h / 2, { size: Math.min(28, j.h * 0.42), minSize: 8, align: "right", maxW: w * 0.52, stroke: "rgba(0,0,0,.5)" });
   });
 }
 function drawTube(ctx, u) {
@@ -560,12 +568,12 @@ function drawLogo(ctx, l, banner) {
   if (banner) {
     plate(ctx, l.x - 6, l.y, l.w + 12, l.h + 20, 26, t.accent, shade(t.accent, -0.4), 4);
     rr(ctx, l.x + 14, l.y + 14, l.w - 28, l.h - 22, 14); ctx.fillStyle = shade(t.primary, -0.2); ctx.fill();
-    text(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2 + 4, { size: 64, maxW: l.w - 80, color: t.accent, stroke: shade(t.primary, -0.7), minSize: 16 });
+    text(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2 + 4, { size: Math.min(64, l.h * 0.5), maxW: Math.max(20, l.w - 80), color: t.accent, stroke: shade(t.primary, -0.7), minSize: Math.min(16, l.h * 0.3) });
     return;
   }
   plate(ctx, l.x, l.y + 8, l.w, l.h - 16, 26, t.primary, t.accent, 5);
   const isTall = l.h > 200;
-  textBlock(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2, l.w - 40, { size: isTall ? 72 : 56, minSize: 14, maxLines: isTall ? 3 : 2, color: t.accent, stroke: shade(t.primary, -0.7) });
+  textBlock(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2, Math.max(20, l.w - 40), { size: isTall ? 72 : 56, minSize: 8, maxLines: isTall ? 3 : 2, maxH: l.h - 30, color: t.accent, stroke: shade(t.primary, -0.7) });
   text(ctx, "LOGO", l.x + l.w - 16, l.y + l.h - 22, { size: 14, align: "right", color: "rgba(255,255,255,.55)", weight: "700" });
 }
 function drawMascot(ctx, m) {
@@ -588,7 +596,7 @@ function drawMascot(ctx, m) {
 }
 /* One left panel item inside its box. k = text scale from the box height. */
 function drawLeftItem(ctx, b, it) {
-  const t = theme(), x = b.x, y = b.y, bw = b.w, h = b.h, k = h / it.h;
+  const t = theme(), x = b.x, y = b.y, bw = b.w, h = b.h, k = Math.min(h / it.h, bw / (it.w0 || bw));  // text follows the box when it is resized
   if (it.type === "buy" || it.type === "rebuy") {
     const re = it.type === "rebuy";
     plate(ctx, x, y, bw, h, 30 * k, re ? shade(t.accent, -0.35) : t.primary, re ? "#fff" : t.accent, 5);
@@ -705,11 +713,21 @@ function drawTextEl(ctx, b, str, o) {
   const k = b.h / Math.round(o.size * 1.3);
   text(ctx, str, b.x + b.w / 2, b.y + b.h / 2, { ...o, size: o.size * k, minSize: Math.min(o.minSize || 12, o.size * k), maxW: b.w });
 }
-function drawTextBlockEl(ctx, b, str, o) { textBlock(ctx, str, b.x + b.w / 2, b.y + b.h / 2, b.w, o); }
+function drawTextBlockEl(ctx, b, str, o) { textBlock(ctx, str, b.x + b.w / 2, b.y + b.h / 2, b.w, { ...o, minSize: Math.min(o.minSize || 14, 10), maxH: b.h }); }
+/* Draw fixed-geometry art (bet controls) scaled into its box, keeping its shape. */
+function fitDraw(ctx, b, w0, h0, fn) {
+  const s = Math.min(b.w / w0, b.h / h0);
+  ctx.save(); ctx.translate(b.x + (b.w - w0 * s) / 2, b.y + (b.h - h0 * s) / 2); ctx.scale(s, s);
+  fn({ x: 0, y: 0, w: w0, h: h0 }); ctx.restore();
+}
 function drawRoundEl(ctx, b, fill, label, size) { const r = Math.min(b.w, b.h) / 2; roundBtn(ctx, b.x + b.w / 2, b.y + b.h / 2, r, fill, label, { size: size * r / 30 }); }
-function drawButtonEl(ctx, b, fill, label, size) { plate(ctx, b.x, b.y, b.w, b.h, 20, fill, "#fff", 3); text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 1, { size: size * b.h / 80, maxW: b.w - 16 }); }
-function drawIconButtonEl(ctx, b, fill, icon) { plate(ctx, b.x, b.y, b.w, b.h, 24, fill, "#fff", 4); text(ctx, icon, b.x + b.w / 2, b.y + 72, { size: 90 * b.h / 140, weight: "400", font: "Arial, sans-serif" }); }
-function drawLabelPlate(ctx, b, str, o) { plate(ctx, b.x, b.y, b.w, b.h, o.r, o.fill, o.stroke, o.lw); text(ctx, str, b.x + b.w / 2, b.y + b.h / 2 + o.dy, { size: o.size, maxW: b.w - o.pad * 2, minSize: o.minSize }); }
+function drawButtonEl(ctx, b, fill, label, size) { plate(ctx, b.x, b.y, b.w, b.h, Math.min(20, b.h / 3), fill, "#fff", 3); text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 1, { size: size * b.h / 80, maxW: b.w - 16, minSize: 8 }); }
+function drawIconButtonEl(ctx, b, fill, icon) { plate(ctx, b.x, b.y, b.w, b.h, Math.min(24, b.w / 4, b.h / 4), fill, "#fff", 4); text(ctx, icon, b.x + b.w / 2, b.y + b.h * 0.52, { size: 90 * Math.min(b.h / 140, b.w / 160), maxW: b.w - 12, minSize: 8, weight: "400", font: "Arial, sans-serif" }); }
+function drawLabelPlate(ctx, b, str, o) {
+  plate(ctx, b.x, b.y, b.w, b.h, Math.min(o.r, b.h / 2), o.fill, o.stroke, o.lw);
+  const size = Math.min(o.size, b.h * 0.62), pad = Math.min(o.pad, b.w * 0.08);
+  text(ctx, str, b.x + b.w / 2, b.y + b.h / 2 + o.dy, { size, maxW: b.w - pad * 2, minSize: Math.min(o.minSize, size, 10) });
+}
 function drawBetControl(ctx, b, label, value) {
   const t = theme(), cx = b.x + b.w / 2, y = b.y + 20;
   text(ctx, label, cx, y, { size: 28, color: "#fff", stroke: "rgba(0,0,0,.5)" });
@@ -719,11 +737,11 @@ function drawBetControl(ctx, b, label, value) {
   roundBtn(ctx, cx + 205, y + 61, 36, shade(t.primary, -0.5), "+", { size: 44 });
 }
 function drawCard(ctx, b, title, value, desc, highlight) {
-  const t = theme(), { x, y, w, h } = b;
-  plate(ctx, x, y, w, h, 18, shade(t.primary, -0.4), highlight ? t.accent : "rgba(255,255,255,.7)", 4);
-  textBlock(ctx, title.toUpperCase(), x + w / 2, y + h * 0.2, w - 28, { size: 28, minSize: 12, maxLines: 2 });
-  text(ctx, value, x + w / 2, y + h * 0.52, { size: 44, maxW: w - 28, color: t.accent, stroke: "rgba(0,0,0,.6)" });
-  textBlock(ctx, String(desc || "").toUpperCase(), x + w / 2, y + h * 0.8, w - 28, { size: 20, minSize: 10, maxLines: 2, color: "#e8e8f0" });
+  const t = theme(), { x, y, w, h } = b, k = Math.max(0.25, Math.min(2, h / 200, w / 160)), pad = Math.min(28, w * 0.1);
+  plate(ctx, x, y, w, h, Math.min(18, h / 4), shade(t.primary, -0.4), highlight ? t.accent : "rgba(255,255,255,.7)", 4);
+  textBlock(ctx, title.toUpperCase(), x + w / 2, y + h * 0.2, w - pad, { size: 28 * k, minSize: 8, maxLines: 2, maxH: h * 0.34 });
+  text(ctx, value, x + w / 2, y + h * 0.52, { size: Math.min(44 * k, h * 0.24), maxW: w - pad, minSize: 8, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+  textBlock(ctx, String(desc || "").toUpperCase(), x + w / 2, y + h * 0.8, w - pad, { size: 20 * k, minSize: 7, maxLines: 2, maxH: h * 0.3, color: "#e8e8f0" });
 }
 function drawTotalBetControl(ctx, b) {
   // drawn undimmed over the ribbon centre (ref09/ref10)
@@ -794,7 +812,11 @@ function applyOverrides(screen, list, layer) {
     const o = e.editable ? Object.assign({}, oa || {}, os || {}) : {};
     const p = e.parent && byId[e.parent];
     let b = { ...e.auto };
-    if (p) { b.x += p.box.x - p.auto.x; b.y += p.box.y - p.auto.y; }
+    if (p) {  // a part follows its popup: moved with it, and scaled with it when the popup is resized
+      const sx = p.box.w / p.auto.w, sy = p.box.h / p.auto.h;
+      b = { x: p.box.x + (b.x - p.auto.x) * sx, y: p.box.y + (b.y - p.auto.y) * sy, w: b.w * sx, h: b.h * sy };
+      e.auto = { ...b };
+    }
     const moved = ["x", "y", "w", "h"].some(k => typeof o[k] === "number");
     if (typeof o.w === "number" && e.resizable) b.w = o.w;
     if (typeof o.h === "number" && e.resizable) b.h = o.h;
@@ -986,7 +1008,7 @@ function buildForm() {
 
   // free games: pick one from a dropdown, edit only that one
   const fgPick = picker("Free game", "fg", cfg.freeGames.map(f => f.name),
-    () => cfg.freeGames.push({ name: "Free Spins " + (cfg.freeGames.length + 1), spins: 10, priceMultiplier: 100, description: "", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 2 }),
+    () => cfg.freeGames.push({ name: (() => { const used = cfg.freeGames.map(f => slug(f.name)); let n = cfg.freeGames.length + 1; while (used.includes(slug("Free Spins " + n))) n++; return "Free Spins " + n; })(), spins: 10, priceMultiplier: 100, description: "", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 2 }),
     i => cfg.freeGames.splice(i, 1));
   const fi = formPick.fg, fgFieldsEl = cfg.freeGames[fi] ? [
     field("Name", `freeGames.${fi}.name`, "text", { rebuildOnChange: true }),
@@ -1006,7 +1028,7 @@ function buildForm() {
 
   // bet groups: pick a group, then pick one of its options
   const bgPick = picker("Bet group", "bg", cfg.betGroups.map(g => g.name),
-    () => cfg.betGroups.push({ name: "Ante Bets", options: [{ name: "Ante Bet", betMultiplier: 1.25, description: "" }] }),
+    () => { const used = cfg.betGroups.map(g => g.name), name = ["Special Bets", "Ante Bets", "Super Bets"].find(n => !used.includes(n)) || "Bet Group " + (used.length + 1); cfg.betGroups.push({ name, options: [{ name: "Ante Bet", betMultiplier: 1.25, description: "" }] }); },
     i => cfg.betGroups.splice(i, 1));
   const gi = formPick.bg, grp = cfg.betGroups[gi], bgEls = [];
   if (grp) {
@@ -1030,7 +1052,7 @@ function buildForm() {
     field("Summary rows (count:amount)", "winSummary.rows", "text", { fmt: v => v.map(r => `${r.count}:${r.amount}`).join(", "), parse: countAmtList })
   ]));
 
-  const tPick = picker("Tier", "tier", cfg.bigWins.map(t => t.name), cfg.bigWins.length < 5 ? () => cfg.bigWins.push({ name: "SUPER WIN", multiplier: 100 }) : null, i => cfg.bigWins.splice(i, 1));
+  const tPick = picker("Tier", "tier", cfg.bigWins.map(t => t.name), cfg.bigWins.length < 5 ? () => { const used = cfg.bigWins.map(t => slug(t.name)); let n = 1; while (used.includes(slug("NEW TIER " + n))) n++; cfg.bigWins.push({ name: "NEW TIER " + n, multiplier: 100 }); } : null, i => cfg.bigWins.splice(i, 1));
   const ti = formPick.tier, tEls = cfg.bigWins[ti] ? [field("Name", `bigWins.${ti}.name`, "text", { rebuildOnChange: true }), field("Multiplier × bet", `bigWins.${ti}.multiplier`, "number")] : [];
   F.appendChild(fs("Big wins", [tPick, ...tEls], "Up to 5 tiers. Amount shown = multiplier × base bet."));
 
@@ -1054,23 +1076,32 @@ function buildForm() {
 /* One place for every clamp (architecture 5.1). Mutates and returns cfg. */
 function normalise(c) {
   const clamp = (v, lo, hi, d) => { v = Number(v); return isNaN(v) ? d : Math.max(lo, Math.min(hi, v)); };
+  const notes = [];
   c.grid.cols = clamp(c.grid.cols, 3, 8, 6) | 0; c.grid.rows = clamp(c.grid.rows, 3, 8, 5) | 0;
   c.grid.rowsPerReel = (Array.isArray(c.grid.rowsPerReel) ? c.grid.rowsPerReel : []).slice(0, 7).map(v => clamp(v, 1, 12, 4) | 0);
   if (!["5x3", "5x4", "6x5", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
   c.symbols.high = clamp(c.symbols.high, 0, 8, 4) | 0; c.symbols.low = clamp(c.symbols.low, 0, 8, 6) | 0;
   c.currency.decimals = clamp(c.currency.decimals, 0, 4, 2) | 0;
   c.export.jpgQuality = clamp(c.export.jpgQuality, 0.1, 1, 0.92);
-  (c.freeGames || []).forEach(f => { if (typeof f.meter !== "boolean") f.meter = true; f.meterValue = clamp(f.meterValue, 1, 99999, 2); });  // total multiplier meter (ref13)
-  c.bigWins = (c.bigWins || []).slice(0, 5);
-  c.jackpots.tiers = (c.jackpots.tiers || []).slice(0, 4);
-  c.multiplierTube.values = (c.multiplierTube.values || []).slice(0, 5);
-  c.winSummary.rows = (c.winSummary.rows || []).slice(0, 3);
+  (c.freeGames || []).forEach(f => {
+    if (typeof f.meter !== "boolean") f.meter = true; f.meterValue = clamp(f.meterValue, 1, 99999, 2);  // total multiplier meter (ref13)
+    f.spins = Math.round(clamp(f.spins, 1, 9999, 10)); f.priceMultiplier = clamp(f.priceMultiplier, 0, 1e7, 100); f.outroWin = clamp(f.outroWin, 0, 1e12, 500);
+  });
+  (c.betGroups || []).forEach(g => { g.options = Array.isArray(g.options) ? g.options : []; g.options.forEach(o => o.betMultiplier = clamp(o.betMultiplier, 0, 1e5, 1)); });
+  c.credit = clamp(c.credit, 0, 1e15, 100000); c.baseBet = clamp(c.baseBet, 0, 1e9, 2);
+  const cut = (arr, max, what) => { if (Array.isArray(arr) && arr.length > max) notes.push(`Only the first ${max} ${what} are used; ${arr.length - max} more in the config were left out.`); return (arr || []).slice(0, max); };
+  c.bigWins = cut(c.bigWins, 5, "big win tiers");
+  c.bigWins.forEach(t => t.multiplier = clamp(t.multiplier, 0, 1e7, 10));
+  c.jackpots.tiers = cut(c.jackpots.tiers, 4, "jackpot tiers");
+  c.multiplierTube.values = cut(c.multiplierTube.values, 5, "multiplier tube values");
+  c.winSummary.rows = cut(c.winSummary.rows, 3, "win summary rows");
   if (!["top-center", "top-left", "top-right", "right-side"].includes(c.logo.position)) c.logo.position = "top-center";
   const O = c.layoutOverrides && typeof c.layoutOverrides === "object" ? c.layoutOverrides : {};
   c.layoutOverrides = { all: O.all && typeof O.all === "object" ? O.all : {}, screens: O.screens && typeof O.screens === "object" ? O.screens : {} };
+  if (notes.length || normalise.loading) importNotes = notes;  // a later form edit keeps the notes from the last load
   return c;
 }
-function loadConfig(obj) { cfg = normalise(deepMerge(DEFAULT_CONFIG, obj)); onChange(true); }
+function loadConfig(obj) { normalise.loading = true; try { cfg = normalise(deepMerge(DEFAULT_CONFIG, obj)); } finally { normalise.loading = false; } onChange(true); }
 let raf = 0;
 function onChange(rebuildForm) {
   if (rebuildForm) { buildForm(); checkpoint(); }
@@ -1087,6 +1118,22 @@ function refresh() {
   // the full check over every screen is debounced so editing stays responsive
   clearTimeout(sweepTimer); sweepTimer = setTimeout(sweep, 150);
 }
+/* Config checks that do not depend on drawing (edge-cases.md gaps 1 to 5). */
+let importNotes = [];   // what normalise had to cut or fix on the last load
+function checkConfig() {
+  const dup = (arr, what) => {
+    const seen = new Map();
+    for (const n of arr) { const k = slug(n); if (seen.has(k)) errors.add(`Two ${what} are both called "${seen.get(k)}". Give each a different name (screens and file names would clash).`); else seen.set(k, n); }
+  };
+  dup(cfg.freeGames.map(f => f.name), "free games");
+  dup(cfg.bigWins.map(t => t.name), "big win tiers");
+  dup(cfg.betGroups.map(g => g.name), "bet groups");
+  cfg.freeGames.forEach(f => { if (!(+f.priceMultiplier > 0) && f.buyable) warnings.add(`"${f.name}" has a price of 0.`); });
+  cfg.bigWins.forEach(t => { if (!(+t.multiplier > 0)) warnings.add(`Big win "${t.name}" has a multiplier of 0.`); });
+  cfg.betGroups.forEach(g => { if (!g.options.length) warnings.add(`Bet group "${g.name}" has no options.`); });
+  if (!(+cfg.baseBet > 0)) warnings.add("Base bet is 0, so every price and win shows 0.");
+  importNotes.forEach(n => warnings.add(n));
+}
 function sweep() {
   const list = screens();
   warnings = new Set(); errors = new Set();
@@ -1094,6 +1141,7 @@ function sweep() {
   if (!sweep.canvas) { sweep.canvas = document.createElement("canvas"); sweep.canvas.width = W; sweep.canvas.height = H; }
   list.forEach(s => render(sweep.canvas, s, false));
   checkStaleOverrides(list);
+  checkConfig();
   renderStage();
   const esc = w => w.replace(/</g, "&lt;");
   $("#warnings").innerHTML = [...errors].map(e => `<div class="err">${esc(e)}</div>`).join("") + [...warnings].map(w => `<div>${esc(w)}</div>`).join("");
@@ -1335,7 +1383,7 @@ function sceneBoxes(key) {
   const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
-window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
+window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
 buildForm(); refresh(); checkpoint();
 </script>
 </body>

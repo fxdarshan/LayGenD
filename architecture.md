@@ -663,4 +663,6 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 | Form too long, use dropdowns | 9: collapsible sections, one item of each list at a time picked from a dropdown |
 | Exported image has no visible safe area | 7: the bleed bands (x 0 to 361 and 2138 to 2500) are always drawn darker with a thin light edge line, in the preview and in every export. The cyan "Show safe area in export" overlay is still available in Export |
 | Five big win tiers: Nice Win, Mega Win, Superb, Sensational, Super Sensational | 8.7 and decision 3: new default tiers, 10x / 25x / 50x / 100x / 250x proposed |
+| Text overflowed a resized popup; all text should auto adjust | 17: popup parts move and scale with a resized popup; every text drawer fits both width and height of its box (down to 6 px with a warning); bet controls scale as a whole. See edge-cases.md 13 |
+| Fix all edge case gaps | 11: duplicate free game, tier or bet group names are an error; numbers clamped (spins >= 1, money >= 0) with warnings for 0; empty bet group warning; file names keep letters of any script; cut-down imports warn. See edge-cases.md |
 | Mascot ran into the spin button | 6: mascot box height 740 (ends at y 800, above the spin button top at y 817) |

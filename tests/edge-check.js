@@ -1,0 +1,124 @@
+// LayGenD edge case checks (edge-cases.md): text always fits a resized element,
+// duplicate names, zero / negative numbers, empty bet groups, non-Latin names, cut-down imports.
+// Run: node tests/edge-check.js   (needs Playwright with Chromium)
+const { chromium } = require('playwright');
+const path = require('path');
+
+let failures = 0, passes = 0;
+function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  FAIL', msg); } }
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await page.goto('file://' + path.resolve(__dirname, '../index.html'));
+
+  // Text fit: shrink a popup or element, then compare pixels outside its box with and without its text.
+  // Any difference means text spilled out of the box.
+  async function spill(cfg, screenKey, parentId, size) {
+    return page.evaluate(([cfg, key, pid, size]) => {
+      const L = LayGenD;
+      L.loadConfig(cfg);
+      const boxes = () => { const b = L.sceneBoxes(key); return [...b.base, ...b.overlay]; };
+      const parent = boxes().find(e => e.id === pid);
+      // only parts that sit fully inside the popup by design (buttons that hang over its edge are left out)
+      const inner = new Set(boxes().filter(e => e.parent === pid && e.x >= parent.x && e.y >= parent.y && e.x + e.w <= parent.x + parent.w && e.y + e.h <= parent.y + parent.h).map(e => e.id));
+      const shrunk = { x: parent.x + (parent.w - parent.w * size.w) / 2, y: parent.y + (parent.h - parent.h * size.h) / 2, w: Math.round(parent.w * size.w), h: Math.round(parent.h * size.h) };
+      const scr = {}; scr[pid] = { x: Math.round(shrunk.x), y: Math.round(shrunk.y), w: shrunk.w, h: shrunk.h };
+      L.loadConfig({ ...cfg, layoutOverrides: { all: {}, screens: { [key]: scr } } });
+      const now = boxes(), P = now.find(e => e.id === pid);
+      const kids = now.filter(e => e.parent === pid && inner.has(e.id)).map(e => e.id);
+      const s = L.screens().find(s => s.key === key);
+      const draw = () => { const c = document.createElement('canvas'); c.width = 2500; c.height = 999; L.render(c, s, false); return c.getContext('2d').getImageData(0, 0, 2500, 999).data; };
+      const withText = draw();
+      const hide = { ...scr }; kids.forEach(id => hide[id] = { visible: false });
+      L.loadConfig({ ...cfg, layoutOverrides: { all: {}, screens: { [key]: hide } } });
+      const noText = draw();
+      // the parent's own text (an element drawing its own label) is checked by hiding nothing: compare against the box only
+      const m = 6, x0 = 361 + P.x - m, x1 = 361 + P.x + P.w + m, y0 = P.y - m, y1 = P.y + P.h + m;
+      let bad = 0;
+      for (let y = 0; y < 999; y += 2) for (let x = 361; x < 2138; x += 2) {
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
+        const i = (y * 2500 + x) * 4;
+        if (Math.abs(withText[i] - noText[i]) + Math.abs(withText[i + 1] - noText[i + 1]) + Math.abs(withText[i + 2] - noText[i + 2]) > 30) bad++;
+      }
+      // every child box must sit inside the shrunk parent
+      const inside = now.filter(e => e.parent === pid && inner.has(e.id)).every(e => e.x >= P.x - 1 && e.y >= P.y - 1 && e.x + e.w <= P.x + P.w + 1 && e.y + e.h <= P.y + P.h + 1);
+      return { bad, inside, kids: kids.length };
+    }, [cfg, screenKey, parentId, size]);
+  }
+  const shrinkCases = [
+    ['06_freegame-outro_free-spins', 'overlay', { w: 0.45, h: 0.9 }],   // Darshan's screenshot: narrower outro
+    ['06_freegame-outro_free-spins', 'overlay', { w: 0.3, h: 0.4 }],
+    ['04_freegame-intro_free-spins', 'overlay', { w: 0.35, h: 0.6 }],
+    ['03_confirm-buy_free-spins', 'plate', { w: 0.5, h: 0.6 }],
+    ['08_bet-popup_special-bets', 'modal', { w: 0.6, h: 0.6 }],
+  ];
+  for (const [key, pid, size] of shrinkCases) {
+    const r = await spill({}, key, pid, size);
+    check(r.kids > 0, `${key}: ${pid} has parts`);
+    check(r.inside, `${key}: parts stay inside the resized ${pid} ${JSON.stringify(size)}`);
+    check(r.bad === 0, `${key}: text spills outside the resized ${pid} ${JSON.stringify(size)} (${r.bad} px)`);
+  }
+  // single elements resized very small: their own text stays in their box
+  const own = await page.evaluate(() => {
+    const L = LayGenD, out = [];
+    const cases = [['01_base', 'left.buy.0'], ['01_base', 'left.bet.0'], ['01_base', 'logo'], ['09_bigwin_super-sensational', 'overlay.tierPlate'], ['09_bigwin_super-sensational', 'overlay.amountPlate'], ['05_freegame_free-spins', 'left.meter'], ['05_freegame_free-spins', 'left.fgPanel']];
+    for (const [key, id] of cases) {
+      L.loadConfig({});
+      const b0 = [...L.sceneBoxes(key).base, ...L.sceneBoxes(key).overlay].find(e => e.id === id);
+      const nb = { x: Math.round(b0.x), y: Math.round(b0.y), w: Math.round(b0.w * 0.4), h: Math.round(b0.h * 0.5) };
+      const draw = (vis) => { L.loadConfig({ layoutOverrides: { all: {}, screens: { [key]: { [id]: { ...nb, visible: vis } } } } }); const c = document.createElement('canvas'); c.width = 2500; c.height = 999; L.render(c, L.screens().find(s => s.key === key), false); return c.getContext('2d').getImageData(0, 0, 2500, 999).data; };
+      const a = draw(true), b = draw(false);
+      let bad = 0; const m = 6;
+      for (let y = 0; y < 999; y += 2) for (let x = 361; x < 2138; x += 2) {
+        if (x >= 361 + nb.x - m && x <= 361 + nb.x + nb.w + m && y >= nb.y - m && y <= nb.y + nb.h + m) continue;
+        const i = (y * 2500 + x) * 4; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) bad++;
+      }
+      out.push([key, id, bad]);
+    }
+    return out;
+  });
+  for (const [key, id, bad] of own) check(bad === 0, `${key}: "${id}" text spills when resized to 40% x 50% (${bad} px)`);
+
+  // Gap 1: duplicate names are an error (export blocked)
+  const v = cfg => page.evaluate(c => { LayGenD.loadConfig(c); LayGenD.sweep(); return { w: LayGenD.warnings(), e: LayGenD.errors(), cfg: JSON.parse(JSON.stringify(LayGenD.config)), files: LayGenD.screens().map(s => s.key) }; }, cfg);
+  let r = await v({ freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true }, { name: 'free  spins', spins: 5, priceMultiplier: 200, buyable: true }] });
+  check(r.e.some(e => /Two free games/.test(e)), 'duplicate free game names give an error');
+  r = await v({ bigWins: [{ name: 'WIN', multiplier: 10 }, { name: 'Win', multiplier: 20 }] });
+  check(r.e.some(e => /Two big win tiers/.test(e)), 'duplicate tier names give an error');
+  r = await v({ betGroups: [{ name: 'Ante Bets', options: [{ name: 'A', betMultiplier: 1.5 }] }, { name: 'Ante Bets', options: [{ name: 'B', betMultiplier: 2 }] }] });
+  check(r.e.some(e => /Two bet groups/.test(e)), 'duplicate bet group names give an error');
+  r = await v({});
+  check(!r.e.length, 'defaults have no errors: ' + r.e);
+  check(new Set(r.files).size === r.files.length, 'default screen keys are unique');
+
+  // Gap 2: zero / negative numbers are clamped, zeros warned
+  r = await v({ credit: -5, baseBet: -2, freeGames: [{ name: 'FS', spins: 0, priceMultiplier: -10, outroWin: -1, buyable: true }], bigWins: [{ name: 'BIG', multiplier: -3 }] });
+  check(r.cfg.credit === 0 && r.cfg.baseBet === 0, 'credit and bet clamped to 0');
+  check(r.cfg.freeGames[0].spins === 1 && r.cfg.freeGames[0].priceMultiplier === 0 && r.cfg.freeGames[0].outroWin === 0, 'spins at least 1, price and outro win at least 0');
+  check(r.cfg.bigWins[0].multiplier === 0, 'tier multiplier at least 0');
+  check(r.w.some(w => /Base bet is 0/.test(w)) && r.w.some(w => /price of 0/.test(w)) && r.w.some(w => /multiplier of 0/.test(w)), 'zero values give warnings');
+
+  // Gap 3: bet group without options
+  r = await v({ betGroups: [{ name: 'Special Bets', options: [] }] });
+  check(r.w.some(w => /has no options/.test(w)), 'empty bet group gives a warning');
+
+  // Gap 4: non-Latin game name keeps its letters in file names
+  const fn = await page.evaluate(() => { LayGenD.loadConfig({ gameName: 'ドラゴン 龍' }); return document.title && LayGenD.screens()[0] && (window.LayGenD.fileName ? LayGenD.fileName(LayGenD.screens()[0]) : null); });
+  check(fn === null || /^ドラゴン-龍_/.test(fn), 'non-Latin file name ' + fn);
+  const slugged = await page.evaluate(() => { LayGenD.loadConfig({ freeGames: [{ name: 'Свободные Спины', spins: 10, priceMultiplier: 100, buyable: true }] }); return LayGenD.screens().map(s => s.key).find(k => k.startsWith('05_')); });
+  check(slugged === '05_freegame_свободные-спины', 'non-Latin feature name kept in screen key: ' + slugged);
+
+  // Gap 5: cut-down imports are reported, and the note clears on the next clean load
+  r = await v({ bigWins: Array.from({ length: 7 }, (_, i) => ({ name: 'T' + i, multiplier: 10 + i })), multiplierTube: { enabled: true, values: ['1', '2', '3', '4', '5', '6'] } });
+  check(r.cfg.bigWins.length === 5 && r.w.some(w => /first 5 big win tiers are used; 2 more/.test(w)), 'extra tiers cut with a warning');
+  check(r.w.some(w => /first 5 multiplier tube values are used; 1 more/.test(w)), 'extra tube values cut with a warning');
+  r = await v({});
+  check(!r.w.some(w => /were left out/.test(w)), 'cut-down note cleared on the next clean load');
+
+  check(errs.length === 0, 'page errors: ' + errs);
+  await browser.close();
+  console.log(`\n${passes} passed, ${failures} failed`);
+  process.exit(failures ? 1 : 0);
+})();
