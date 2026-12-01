@@ -67,10 +67,30 @@
   #inspector.none #insBox, #inspector.none #insFields, #inspector.none #insScope { opacity:.4; pointer-events:none; }
   #stage { cursor:default; touch-action:none; }
   #stage { width:100%; background:#000; display:block; }
-  #warnings { color:#ffb347; font-size:13px; }
+  #problems { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  #problems > summary { cursor:pointer; padding:7px 10px; font-weight:600; list-style:none; }
+  #problems > summary::-webkit-details-marker { display:none; }
+  #warnings { color:var(--warn); font-size:13px; padding:0 10px 8px; max-height:180px; overflow:auto; }
+  #warnings div { padding:3px 6px; border-radius:5px; }
+  #warnings div[data-screen] { cursor:pointer; }
+  #warnings div[data-screen]:hover { background:var(--panel2); }
   #warnings div::before { content:"⚠ "; }
-  #warnings div.err { color:#ff6b6b; font-weight:600; }
+  #warnings div.err { color:var(--err); font-weight:600; }
   #warnings div.err::before { content:"✖ "; }
+  #warnings div.ok { color:#69db7c; }
+  #warnings div.ok::before { content:"✓ "; }
+  #warnings .go { color:var(--muted); font-size:11px; margin-left:6px; }
+  .badge { display:inline-flex; gap:6px; align-items:center; }
+  .badge .n { border-radius:10px; padding:0 7px; font-size:12px; font-weight:700; }
+  .badge .n.e { background:var(--err); color:#1a0000; }
+  .badge .n.w { background:var(--warn); color:#221400; }
+  .badge .n.ok { background:#2f9e44; color:#fff; }
+  dialog#help { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:18px 22px; max-width:560px; }
+  dialog#help::backdrop { background:rgba(0,0,0,.6); }
+  dialog#help table { border-collapse:collapse; width:100%; }
+  dialog#help td { padding:5px 8px; border-bottom:1px solid var(--line); }
+  dialog#help td:first-child { white-space:nowrap; }
+  kbd { background:var(--panel2); border:1px solid #3a4052; border-bottom-width:2px; border-radius:5px; padding:1px 6px; font:12px ui-monospace, Menlo, Consolas, monospace; }
   button:disabled { opacity:.45; cursor:not-allowed; }
   .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .toolbar label { margin:0; color:var(--text); }
@@ -80,6 +100,9 @@
   <h1><span class="logo" aria-hidden="true"></span>LayGenD</h1>
   <span class="sub">Slot mockup generator · 2500 × 999 · safe area 1777 × 999</span>
   <span class="spacer"></span>
+  <button id="btnProblems" class="ghost badge" title="Show warnings and errors"><span>Problems</span><span id="probCount" class="n ok">0</span></button>
+  <button id="btnHelp" class="ghost" title="Keyboard shortcuts (?)">⌨ Shortcuts</button>
+  <span class="sep"></span>
   <span class="group">
     <button id="btnUndo" class="ghost" title="Undo (Ctrl+Z)">↶ Undo</button>
     <button id="btnRedo" class="ghost" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
@@ -129,9 +152,27 @@
       <div class="toolbar" id="insFields"></div>
       <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other (pink: elements, green: container edges, yellow: container centre, which pulls hardest); hold Alt to move freely. Centre ↔ / Centre ↕ (keys C / V) centre the selection in its container. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
     </div>
-    <div id="warnings"></div>
+    <details id="problems" open><summary id="probSummary">Problems</summary><div id="warnings"></div></details>
   </section>
 </main>
+<dialog id="help" aria-label="Keyboard shortcuts">
+  <h3 style="margin-top:0">Keyboard shortcuts</h3>
+  <table>
+    <tr><td><kbd>Click</kbd></td><td>Select an element on the canvas</td></tr>
+    <tr><td><kbd>Drag</kbd></td><td>Move; drag a handle to resize (<kbd>Shift</kbd> keeps the shape)</td></tr>
+    <tr><td><kbd>Alt</kbd> + drag</td><td>Move freely, no snapping</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Nudge 1 px (<kbd>Shift</kbd>: 10 px)</td></tr>
+    <tr><td><kbd>C</kbd> / <kbd>V</kbd></td><td>Centre the selection horizontally / vertically in its container</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Clear the selection</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>Undo</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> or <kbd>Ctrl</kbd> + <kbd>Y</kbd></td><td>Redo</td></tr>
+    <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Previous / next screen</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + wheel</td><td>Zoom the canvas</td></tr>
+    <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+  </table>
+  <p class="hint">On a Mac use <kbd>⌘</kbd> for <kbd>Ctrl</kbd> and <kbd>⌥</kbd> for <kbd>Alt</kbd>.</p>
+  <form method="dialog" style="text-align:right"><button class="primary">Close</button></form>
+</dialog>
 
 <script>
 "use strict";
@@ -1002,6 +1043,14 @@ const numList = s => { const a = listParse(s).map(Number); return a.every(n => !
 const nameValList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v)) return undefined; out.push({ name: n.trim(), value: +v }); } return out; };
 const countAmtList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v) || isNaN(+n)) return undefined; out.push({ count: +n, amount: +v }); } return out; };
 
+const TEMPLATES = [
+  { name: "Default: 2 free games + special bets", cfg: {} },
+  { name: "4 buy options (Buy Feature popup), 5x4", cfg: {"grid": {"type": "5x4"}, "logo": {"position": "top-left"}, "freeGames": [{"name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "Standard free spins", "buyable": true}, {"name": "Super Free Spins", "spins": 10, "priceMultiplier": 500, "description": "Multiplier 2x on all grid positions", "buyable": true}, {"name": "Treble Free Spins", "spins": 10, "priceMultiplier": 500, "description": "3x series multipliers", "buyable": true}, {"name": "Super Treble Free Spins", "spins": 10, "priceMultiplier": 2000, "description": "Multiplier 3x on all positions", "buyable": true}], "betGroups": [{"name": "Special Bets", "options": [{"name": "Ante Bet 1", "betMultiplier": 1.5, "description": "2x chance"}]}]} },
+  { name: "Jackpot bar, 5x3, feature backdrop", cfg: {"grid": {"type": "5x3"}, "logo": {"position": "top-left"}, "jackpots": {"enabled": true}, "featureBackdrop": {"enabled": true}, "mascot": {"enabled": false}, "freeGames": [{"name": "Respins", "spins": 3, "priceMultiplier": 150, "buyable": true}, {"name": "Super Bonus", "spins": 3, "priceMultiplier": 250, "buyable": true}], "rebuyFeature": "Respins"} },
+  { name: "7-column variable grid, logo on the right", cfg: {"grid": {"type": "7col-variable"}, "logo": {"position": "right-side"}, "freeGames": [{"name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "d", "buyable": true}]} },
+  { name: "Logo banner, multiplier tube, win summary", cfg: {"logo": {"position": "top-center", "bannerAboveGrid": true}, "multiplierTube": {"enabled": true}, "winSummary": {"enabled": true, "rows": [{"count": 10, "amount": 2}, {"count": 8, "amount": 0.8}, {"count": 8, "amount": 2.8}]}, "ribbon": {"secondLine": "8x  PAYS $0.80", "showLobbyAndClose": true}} },
+  { name: "Custom 8x8 grid, logo top-right, euro", cfg: {"logo": {"position": "top-right"}, "grid": {"type": "custom", "cols": 8, "rows": 8}, "currency": {"symbol": "€", "decimals": 0}, "baseBet": 1.5} }
+];
 function buildForm() {
   const F = $("#form"); F.innerHTML = "";
   const io = document.createElement("div"); io.className = "row"; io.style.marginBottom = "10px";
@@ -1009,6 +1058,11 @@ function buildForm() {
   fileIn.onchange = async () => { const f = fileIn.files[0]; if (!f) return; try { loadConfig(JSON.parse(await f.text())); } catch (e) { notice("Could not read that JSON file: " + e.message, true); } fileIn.value = ""; };
   io.append(btn("Import JSON", () => fileIn.click()), btn("Export JSON", () => saveBlob(new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" }), slug(cfg.gameName) + "_config.json")), btn("Reset to defaults", () => loadConfig(DEFAULT_CONFIG)), fileIn);
   F.appendChild(io);
+  const tpl = document.createElement("div"); tpl.className = "pick";
+  const tsel = document.createElement("select"); tsel.id = "templatePick"; tsel.setAttribute("aria-label", "Start from a template");
+  tsel.innerHTML = `<option value="">Start from a template…</option>` + TEMPLATES.map((t, i) => `<option value="${i}">${t.name}</option>`).join("");
+  tsel.onchange = () => { const t = TEMPLATES[+tsel.value]; if (!t) return; loadConfig(t.cfg); notice(`Loaded the template "${t.name}". Undo brings back your previous setup.`); };
+  tpl.appendChild(tsel); F.appendChild(tpl);
 
   // The Game panel was removed (Darshan, 2026-12-01). Game name is edited by clicking the logo,
   // credit and bet by clicking the bottom ribbon; currency, decimals and seed keep their defaults.
@@ -1177,8 +1231,11 @@ function sweep() {
   warnings = new Set(); errors = new Set();
   // collect warnings across all screens so problems on any screen are visible
   if (!sweep.canvas) { sweep.canvas = document.createElement("canvas"); sweep.canvas.width = W; sweep.canvas.height = H; }
+  const origin = new Map();   // message -> the first screen that raised it
   list.forEach(s => {
+    const before = new Set([...warnings, ...errors]);
     render(sweep.canvas, s, false);
+    for (const m of [...warnings, ...errors]) if (!before.has(m) && !origin.has(m)) origin.set(m, s);
     const th = document.querySelector(`#tabs .thumb[data-id="${s.id}"] canvas`);   // filmstrip thumbnail of every screen
     if (th) { const g = th.getContext("2d"); g.clearRect(0, 0, th.width, th.height); g.drawImage(sweep.canvas, 0, 0, W, H, 0, 0, th.width, th.height); }
   });
@@ -1186,11 +1243,19 @@ function sweep() {
   checkConfig();
   renderStage();
   const esc = w => w.replace(/</g, "&lt;");
-  $("#warnings").innerHTML = [...errors].map(e => `<div class="err">${esc(e)}</div>`).join("") + [...warnings].map(w => `<div>${esc(w)}</div>`).join("");
+  const row = (m, cls) => { const o = origin.get(m); return `<div${cls ? ` class="${cls}"` : ""}${o ? ` data-screen="${o.id}" title="Open ${esc(o.label)}"` : ""}>${esc(m)}${o ? `<span class="go">→ ${esc(o.label)}</span>` : ""}</div>`; };
+  $("#warnings").innerHTML = [...errors].map(e => row(e, "err")).join("") + [...warnings].map(w => row(w)).join("") || `<div class="ok">No problems found on any screen.</div>`;
+  const pc = $("#probCount"); pc.textContent = errors.size + warnings.size; pc.className = "n " + (errors.size ? "e" : warnings.size ? "w" : "ok");
+  $("#probSummary").textContent = `Problems: ${errors.size} error${errors.size === 1 ? "" : "s"}, ${warnings.size} warning${warnings.size === 1 ? "" : "s"}`;
+  if (errors.size) $("#problems").open = true;
   $("#btnDownload").disabled = $("#btnZip").disabled = errors.size > 0;
 }
 
 $("#ovPreview").onchange = refresh;
+$("#warnings").addEventListener("click", ev => { const d = ev.target.closest("[data-screen]"); if (!d) return; currentScreen = d.dataset.screen; selectedId = null; refresh(); $("#stageWrap").scrollIntoView({ block: "nearest" }); });
+$("#btnProblems").onclick = () => { const p = $("#problems"); p.open = true; p.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+$("#btnHelp").onclick = () => $("#help").showModal();
+function goScreen(dir) { const l = screens(), i = l.findIndex(s => s.id === currentScreen); const n = l[(i + dir + l.length) % l.length]; if (n) { currentScreen = n.id; selectedId = null; refresh(); } }
 /* Zoom: Fit (default) or a fixed scale of the 2500 x 999 canvas, scrolled inside its frame. */
 let zoom = 0;   // 0 = fit
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2];
@@ -1403,6 +1468,11 @@ document.addEventListener("keydown", ev => {
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" && !typing) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y" && !typing) { ev.preventDefault(); redo(); return; }
+  if (!typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    if (ev.key === "?") { ev.preventDefault(); $("#help").showModal(); return; }
+    if (ev.key === "[") { goScreen(-1); return; }
+    if (ev.key === "]") { goScreen(1); return; }
+  }
   if (typing || !selectedId) return;
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
   if (!d) {

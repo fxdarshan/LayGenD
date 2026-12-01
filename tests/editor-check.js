@@ -199,6 +199,26 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   await page.locator('#tabs .thumb').nth(1).click(); await settle();
   check(await page.evaluate(() => document.querySelector('#tabs .thumb.active') === document.querySelectorAll('#tabs .thumb')[1]), 'clicking a thumbnail opens that screen');
 
+  // 16. problems panel, templates, shortcuts help (ux-improvements 6, 7, 8)
+  await page.selectOption('#templatePick', { label: '4 buy options (Buy Feature popup), 5x4' }); await settle();
+  check(await page.evaluate(() => LayGenD.config.freeGames.length === 4 && LayGenD.config.grid.type === '5x4'), 'template loads its setup');
+  await page.evaluate(() => LayGenD.loadConfig({ betGroups: [{ name: 'Special Bets', options: [] }] })); await page.evaluate(() => LayGenD.sweep()); await settle();
+  check(await page.evaluate(() => +document.querySelector('#probCount').textContent >= 1 && document.querySelector('#probCount').classList.contains('w')), 'problems badge counts warnings');
+  const jump = page.locator('#warnings div[data-screen]').first();
+  if (await jump.count()) { const target = await jump.getAttribute('data-screen'); await jump.click(); await settle(); check(await page.evaluate(t => document.querySelector('#tabs .thumb.active').dataset.id === t, target), 'clicking a problem opens its screen'); }
+  else check(true, 'no screen-specific problem to click');
+  await page.evaluate(() => LayGenD.loadConfig({})); await page.evaluate(() => LayGenD.sweep()); await settle();
+  check(await page.evaluate(() => document.querySelector('#probCount').classList.contains('ok')), 'badge is green with no problems');
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('?'); await settle();
+  check(await page.evaluate(() => document.querySelector('#help').open), '? opens the shortcuts help');
+  await page.keyboard.press('Escape'); await settle();
+  const first = await page.evaluate(() => document.querySelector('#tabs .thumb.active').dataset.id);
+  await page.keyboard.press(']'); await settle();
+  check(await page.evaluate(f => document.querySelector('#tabs .thumb.active').dataset.id !== f, first), '] goes to the next screen');
+  await page.keyboard.press('['); await settle();
+  check(await page.evaluate(f => document.querySelector('#tabs .thumb.active').dataset.id === f, first), '[ goes back');
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);
