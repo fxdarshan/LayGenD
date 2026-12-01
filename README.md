@@ -9,7 +9,7 @@ Browser tool that generates static slot game mockup images (2500 x 999 px, safe 
 
 To update the team link after changing `index.html`: run `python3 tools/build-artifact.py` and republish `dist/laygend.html` to the same artifact.
 
-- Left: config form, plus Import / Export JSON and a raw JSON editor.
+- Left: config form in collapsible sections (one open at a time; free games, bet groups and big win tiers are picked from a dropdown), plus Import / Export JSON and a raw JSON editor.
 - Right: screen tabs, live preview (safe area overlay toggle), "Download this screen" and "Download all screens (ZIP)".
 
 ## What it produces
@@ -22,7 +22,7 @@ Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked 
 
 ## Editing by hand
 
-Click any element in the preview to select it, then drag to move or pull a handle to resize (Shift keeps the shape). Elements snap to the safe area and to each other; hold Alt to move freely. Arrow keys nudge 1 px (Shift: 10 px). The Edit panel under the preview shows X / Y / W / H, Visible, the element's text fields, "All screens" or "This screen only", Reset, and Undo / Redo (50 steps). Popups and overlays are editable too; the bottom ribbon is fixed. Edits are saved in the config JSON (`layoutOverrides`).
+Click any element in the preview to select it, then drag to move or pull a handle to resize (Shift keeps the shape). Elements snap to the safe area and to each other; hold Alt to move freely. Arrow keys nudge 1 px (Shift: 10 px). The Edit panel under the preview shows X / Y / W / H, Visible, the element's text fields, "All screens" or "This screen only", Reset, and Undo / Redo (50 steps). Popups and overlays are editable too; the bottom ribbon is fixed. Click the logo to change the game name, and click the bottom ribbon to change credit and bet. Edits are saved in the config JSON (`layoutOverrides`).
 
 ## Checks
 

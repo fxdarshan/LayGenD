@@ -206,14 +206,17 @@ Items top to bottom (PS 6), each with a base height:
 
 | Item | Shown when | Height |
 |---|---|---|
-| Buy button per feature | N = 1 or 2 | 130 |
-| "BUY FEATURE / N OPTIONS" | N >= 3 | 130 |
-| Re-buy | Re-buy state | 130 |
-| One button per bet group | always, per group | 150 |
+| Buy button per feature | N = 1 or 2 | 205 |
+| "BUY FEATURE / N OPTIONS" | N >= 3 | 205 |
+| Re-buy | Re-buy state | 205 |
+| One button per bet group | always, per group | 205 |
 | Win summary | `winSummary.enabled` | 30 + 56 per row (max 3 rows) |
-| Free game panel (counter + total win) | free game in-play screen, replaces all of the above | see 8.4 |
+| Total multiplier meter | free game in-play screen, when the feature's `meter` is on | 230 (see 8.4) |
+| Free game panel (counter + total win) | free game in-play screen, replaces all buttons | 300 (see 8.4) |
 
-Width 260 px, gap 16 px. If the stack is taller than the space from y 130 to y 859, all items scale down evenly (minimum 75 percent) and a warning is raised.
+**Button proportions (Darshan, 2026-12-01):** buttons match the Sugar MegaRush reference (ref05, ref06): near square, 225 wide x 205 tall, gap 36, large two line title ("BUY / FEATURE", "SPECIAL / BETS"), smaller second line ("4 OPTIONS" or the price), bet groups add the toggle bar below. The buttons stay on the left. The win summary and free game panel keep a width of 260, the meter 230.
+
+Fitting: if the stack is taller than the space from y 130 to y 859, the gap first shrinks to 16, then all items scale down evenly, keeping their shape. A warning is raised only below 70 percent (4 buttons fit at about 83 percent without a warning).
 
 **Button limit (decision 7):** at most 4 buttons in the left panel. Counted: buy buttons, BUY FEATURE N OPTIONS, Re-buy, bet group buttons. The win summary is not a button and does not count (Q4). The count is checked for the worst case screen (the Re-buy state). More than 4 is a blocking error shown in the warnings panel, and the export buttons are disabled until fixed.
 
@@ -329,6 +332,7 @@ The free game version of the base layout (PS 8, screen 08):
 
 - Same background, grid, logo, mascot and ribbon as the base game; no separate free game look (Q7).
 - Left panel: all buy, re-buy and bet buttons hidden. In their place, one panel with "FREE SPINS 1 / {spins}" and "TOTAL WIN $0.00" as placeholder values (Q2).
+- Total multiplier meter (Darshan, 2026-12-01, ref13): a round spiked badge above that panel with "MULTIPLIER", the value (e.g. "6X") and a "TOTAL" tag. On by default for every free game (Free Spins and Super Free Spins); each free game has a `meter` on/off switch and a `meterValue` (defaults 2 and 6). It is an editable element (`left.meter`) like the other left items.
 - Ribbon message "FREE SPINS". Spin button drawn the same (PS says the ribbon is fixed).
 
 ### 8.5 Free game outro (06)
@@ -358,7 +362,7 @@ Overlay over the dimmed base game: tier name very large in the centre, amount (`
 
 Single page, two columns (stacks on narrow screens):
 
-- **Left, config form**, grouped: Game (name, currency, credit, base bet, seed, palette), Grid and symbols, Logo and mascot, Free games (list with add/remove; name, spins, price x bet, description, buyable, intro extra line), Re-buy feature, Bet groups (list, each with options), Optional elements (jackpot bar, backdrop, multiplier tube, win summary), Big wins (list, max 5), Ribbon, Export. Under the form, a raw JSON editor with "Apply JSON".
+- **Left, config form**, in collapsible sections with only one open at a time (Darshan, 2026-12-01: less scrolling). Lists (free games, bet groups and their options, big win tiers) show one item at a time, chosen from a dropdown with Add and Remove beside it. The Game section was removed (Darshan, 2026-12-01): game name is edited by clicking the logo, credit and base bet by clicking the bottom ribbon (the ribbon itself stays fixed); currency, decimals and seed keep their defaults and can still be set through the config JSON. Sections: Grid and symbols, Logo and mascot, Free games (list with add/remove; name, spins, price x bet, description, buyable, intro extra line), Re-buy feature, Bet groups (list, each with options), Optional elements (jackpot bar, backdrop, multiplier tube, win summary), Big wins (list, max 5), Ribbon, Export. Under the form, a raw JSON editor with "Apply JSON".
 - **Top bar**: Import JSON, Export JSON, Reset to defaults.
 - **Right, preview**: screen tabs in catalogue order, the selected screen scaled to fit, safe area overlay toggle (on by default in preview), Reshuffle, Download this screen, Download all screens (ZIP).
 - **Warnings panel** under the preview: all warnings and errors for all screens, not just the visible one.
@@ -622,6 +626,8 @@ Idea: grey wireframe stays the default. A theme recolours the same placeholders.
 
 ### 18.3 Portrait / mobile layout (11.3)
 
+**Deferred (Darshan, 2026-12-01):** "no portrait for now. once we fix everything in landscape, only then we'll go for the portrait." Nothing below is built until landscape is signed off.
+
 Idea: a second canvas orientation with its own zones; same config, same screens, same editor.
 
 | Topic | Proposal |
@@ -644,3 +650,14 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 | Q7 | Portrait canvas size and safe area? | Needs your numbers |
 | Q8 | Portrait layout: can you send reference screenshots of portrait slot games you like? | Needed |
 | Q9 | Portrait screens and export: same screens, choose landscape / portrait / both? | Yes |
+
+## 19. Landscape fixes (Darshan, 2026-12-01)
+
+| Request | Change |
+|---|---|
+| Fix the proportions of buy feature, ante bet and other side buttons to Sugar MegaRush | 6.4: 225 x 205 buttons, gap 36, larger two line titles; buttons stay on the left (size and proportions only) |
+| Remove the Game panel from the form | 9: panel removed; game name via the logo, credit and base bet via the bottom ribbon (decision card: "Click them on the canvas") |
+| Add the total multiplier meter in free games and super free games | 8.4: `left.meter` badge above the free spins panel, per feature on/off and value |
+| Form too long, use dropdowns | 9: collapsible sections, one item of each list at a time picked from a dropdown |
+| Exported image has no visible safe area | 7: the bleed bands (x 0 to 361 and 2138 to 2500) are always drawn darker with a thin light edge line, in the preview and in every export. The cyan "Show safe area in export" overlay is still available in Export |
+| Mascot ran into the spin button | 6: mascot box height 740 (ends at y 800, above the spin button top at y 817) |

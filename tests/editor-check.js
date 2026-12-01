@@ -80,13 +80,13 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   const m = await box('01_base', 'mascot');
   check(m.x + m.w <= 1777.5 && m.y + m.h <= 999.5, `mascot clamped to safe area ${JSON.stringify(m)}`);
 
-  // 6. snapping (no Alt): logo dragged to 5 px from the left edge snaps to 0
+  // 6. snapping (no Alt): logo dragged to 5 px from the right edge snaps to the edge
   const l = await box('01_base', 'logo');
-  await dragBy('01_base', 'logo', -l.x + 5, 0, { alt: false });
-  check((await box('01_base', 'logo')).x === 0, 'logo snaps to the safe area left edge');
+  await dragBy('01_base', 'logo', 1777 - l.w - 5 - l.x, 0, { alt: false });
+  { const lb = await box('01_base', 'logo'); check(lb.x + lb.w === 1777, 'logo snaps to the safe area right edge ' + JSON.stringify(lb)); }
   // with Alt: no snap
-  await dragBy('01_base', 'logo', 5, 0, { alt: true });
-  check((await box('01_base', 'logo')).x === 5, 'Alt drag does not snap');
+  await dragBy('01_base', 'logo', -5, 0, { alt: true });
+  check((await box('01_base', 'logo')).x === 1777 - l.w - 5, 'Alt drag does not snap');
 
   // 7. visibility from the inspector
   await page.evaluate(() => LayGenD.editor.select('mascot')); await settle();
@@ -107,10 +107,19 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(warns.some(w => /overlaps/.test(w)), 'overlap gives a warning');
   check(!(await page.evaluate(() => LayGenD.errors())).length, 'overlap is not an error (export allowed)');
 
-  // 10. ribbon untouched by all of the above; ribbon not selectable
+  // 10. ribbon untouched by all of the above; ribbon selectable for its text only (credit, bet), never moved
   check(await ribbon('01_base') === ribbonBefore, 'ribbon pixels unchanged by edits');
   const rp = await client(905, 940); await page.mouse.click(rp.x, rp.y); await settle();
-  check(await page.evaluate(() => LayGenD.editor.selected) === null, 'ribbon cannot be selected');
+  check(await page.evaluate(() => LayGenD.editor.selected) === 'ribbon', 'ribbon can be selected for its text');
+  check(await page.evaluate(() => document.querySelector('#insX').disabled && document.querySelector('#insVis').disabled), 'ribbon position and visibility are locked');
+  check(await page.evaluate(() => [...document.querySelectorAll('#insFields label')].map(l => l.textContent).join('|')).then(t => /Credit/.test(t) && /Base bet/.test(t)), 'ribbon shows Credit and Base bet fields');
+  const ovBefore = JSON.stringify(await overrides());
+  await dragBy('01_base', 'ribbon', 0, -200);
+  check(JSON.stringify(await overrides()) === ovBefore && (await box('01_base', 'ribbon')).y === 879, 'ribbon cannot be dragged');
+  await page.keyboard.press('ArrowUp'); await settle();
+  check(JSON.stringify(await overrides()) === ovBefore, 'ribbon cannot be nudged');
+  await page.keyboard.press('Escape'); await settle();
+  check(!(await page.locator('#form').textContent()).includes('Currency symbol'), 'Game panel removed from the form');
 
   // 11. export has no selection outline, JSON round trip keeps edits
   const same = await page.evaluate(async () => {

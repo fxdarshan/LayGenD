@@ -240,9 +240,26 @@ Design and questions: ARCH 18. Built one item at a time, each reported and repub
 | Repository visibility / references | Done (repository private, ARCH 14) | none |
 | 11.1 Real art upload (images replace placeholders in any slot) | Not started | Q1 to Q4 |
 | 11.2 Colour themes (presets + custom; grey stays default) | Not started | Q5, Q6 (swatch approval) |
-| 11.3 Portrait / mobile layout | Not started | Q7 canvas numbers, Q8 reference images, Q9 |
+| 11.3 Portrait / mobile layout | Deferred until landscape is finished (Darshan, 2026-12-01) | Landscape sign-off, then Q7 to Q9 |
 
 Each item is done when its feature works in the tool and the team link, `tests/render-check.js` and `tests/editor-check.js` still pass, grey wireframe images without uploads or themes stay pixel identical, and new checks cover the feature.
+
+---
+
+## Phase 12: Landscape fixes (Done, 2026-12-01)
+
+Requests and changes: ARCH 19.
+
+| Item | Status |
+|---|---|
+| Side buttons at Sugar MegaRush size and proportions (ARCH 6.4) | Done |
+| Game panel removed; game name via logo, credit and bet via ribbon (ARCH 9) | Done |
+| Total multiplier meter on free game screens (ARCH 8.4) | Done |
+| Compact form: collapsible sections and dropdown pickers (ARCH 9) | Done |
+| Safe area visible in every exported image (ARCH 19) | Done |
+| Mascot clear of the spin button (ARCH 19) | Done |
+
+Checks: `tests/render-check.js` and `tests/editor-check.js` pass, with new editor checks for the ribbon (selectable for its text, never moved) and the removed Game panel. Grey images change on purpose (new button sizes, darker bleed bands, meter), so the phase 8 pixel baseline no longer applies.
 
 ---
 

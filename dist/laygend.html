@@ -13,6 +13,14 @@
   #preview { overflow:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
   fieldset { border:1px solid var(--line); border-radius:8px; margin:0 0 12px; padding:8px 10px 10px; }
   legend { color:var(--accent); font-weight:600; padding:0 4px; }
+  details.sec { border:1px solid var(--line); border-radius:8px; margin:0 0 8px; background:rgba(255,255,255,.02); }
+  details.sec > summary { cursor:pointer; padding:8px 10px; color:var(--accent); font-weight:600; list-style:none; display:flex; justify-content:space-between; }
+  details.sec > summary::-webkit-details-marker { display:none; }
+  details.sec > summary::after { content:"▸"; color:var(--muted); }
+  details.sec[open] > summary::after { content:"▾"; }
+  details.sec > .body { padding:0 10px 10px; }
+  .pick { display:flex; gap:6px; align-items:center; margin:6px 0; }
+  .pick select { flex:1; }
   label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:5px 0; color:var(--muted); }
   label > span { flex:0 0 42%; }
   input, select, textarea { background:#11131a; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:4px 6px; font:inherit; width:100%; }
@@ -114,8 +122,8 @@ const DEFAULT_CONFIG = {
   logo: { position: "top-center", bannerAboveGrid: false },
   mascot: { enabled: true },
   freeGames: [
-    { name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Standard free spins", buyable: true, introExtraLine: "", outroWin: 500 },
-    { name: "Super Free Spins", spins: 10, priceMultiplier: 250, description: "Minimum multiplier 6x", buyable: true, introExtraLine: "", outroWin: 500 }
+    { name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Standard free spins", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 2 },
+    { name: "Super Free Spins", spins: 10, priceMultiplier: 250, description: "Minimum multiplier 6x", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 6 }
   ],
   betGroups: [
     { name: "Special Bets", options: [
@@ -148,6 +156,7 @@ let cfg = clone(DEFAULT_CONFIG);
 let currentScreen = "base";
 let warnings = new Set();
 let errors = new Set();   // blocking: export disabled while any exist
+const BTN = { w: 225, h: 205, gap: 36, minGap: 16 }; // left buttons, Sugar MegaRush proportions (Darshan, 2026-12-01)
 const MAX_LEFT_BUTTONS = 4; // Darshan, 2026-12-01 (architecture 6.4)
 
 /* ---------- helpers ---------- */
@@ -254,7 +263,7 @@ function computeLayout() {
   const pos = cfg.logo.position;
   L.leftPanel = { x: 40, y: 130, w: 300, h: 720 };
   L.rightPanel = { x: 1380, y: 60, w: 397, h: 820 };
-  L.mascot = (cfg.mascot.enabled && pos !== "right-side") ? { ...L.rightPanel } : null;
+  L.mascot = (cfg.mascot.enabled && pos !== "right-side") ? { ...L.rightPanel, h: 740 } : null;  // ends above the spin button (y 817)
   if (L.mascot && pos === "top-right") { L.mascot.y = 140; L.mascot.h = 740; }
 
   // area the grid (plus tube / jackpot) may use
@@ -296,26 +305,39 @@ function computeLayout() {
 /* Left panel content for a screen state (architecture 6.4). No positions. */
 function leftItems(state) {
   const items = [], b = buyables();
-  if (state.mode === "freegame") return [{ type: "fgPanel", id: "left.fgPanel", f: state.feature, h: 300 }];  // architecture 8.4
-  if (b.length === 1 || b.length === 2) b.forEach((f, i) => items.push({ type: "buy", id: "left.buy." + i, f, h: 130 }));
-  else if (b.length >= 3) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: 130 });
-  if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", id: "left.rebuy", f: rebuyTarget(), h: 130 });
-  cfg.betGroups.forEach((g, i) => items.push({ type: "bet", id: "left.bet." + i, g, h: 150 }));
+  if (state.mode === "freegame") {  // architecture 8.4; total multiplier meter above the spins panel (ref13)
+    const f = state.feature, out = [];
+    if (f.meter !== false) out.push({ type: "meter", id: "left.meter", f, h: 230 });
+    out.push({ type: "fgPanel", id: "left.fgPanel", f, h: 300 });
+    return out;
+  }
+  if (b.length === 1 || b.length === 2) b.forEach((f, i) => items.push({ type: "buy", id: "left.buy." + i, f, h: BTN.h }));
+  else if (b.length >= 3) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: BTN.h });
+  if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", id: "left.rebuy", f: rebuyTarget(), h: BTN.h });
+  cfg.betGroups.forEach((g, i) => items.push({ type: "bet", id: "left.bet." + i, g, h: BTN.h }));
   const buttons = items.length;  // win summary is not a button (architecture 16, Q4)
   if (buttons > MAX_LEFT_BUTTONS) errors.add(`Left panel has ${buttons} buttons${state.rebuy ? " in the Re-buy state" : ""}; the maximum is ${MAX_LEFT_BUTTONS}. Remove a free game or bet group.`);
   if (cfg.winSummary.enabled && cfg.winSummary.rows.length) items.push({ type: "summary", id: "winSummary", rows: cfg.winSummary.rows.slice(0, 3), h: 30 + 56 * Math.min(3, cfg.winSummary.rows.length) });
   return items;
 }
-/* Stack the left panel items: each item gets its own box. */
+/* Stack the left panel items: each item gets its own box.
+   Buttons follow the Sugar MegaRush reference (ref05/ref06): about 225 x 205,
+   36 px apart (architecture 6.4). When they do not fit above the ribbon the gap
+   shrinks to 16 first, then everything scales down evenly, keeping the shape. */
 function layoutLeft(state, panel) {
-  const items = leftItems(state), gap = 16;
-  const total = items.reduce((a, i) => a + i.h, 0) + gap * Math.max(0, items.length - 1);
-  const avail = RIBBON.y - 20 - panel.y;
-  let k = 1;
-  if (total > avail) { k = avail / total; warnings.add(`Left panel buttons scaled to ${Math.round(k * 100)}% to fit above the ribbon.`); }
-  const bw = 260 * Math.max(k, 0.75), x = panel.x + (panel.w - bw) / 2;
+  const items = leftItems(state), n = Math.max(0, items.length - 1);
+  const sum = items.reduce((a, i) => a + i.h, 0), avail = RIBBON.y - 20 - panel.y;
+  let gap = BTN.gap, k = 1;
+  if (sum + gap * n > avail) gap = Math.max(BTN.minGap, n ? (avail - sum) / n : gap);
+  if (sum + gap * n > avail) {
+    k = (avail - gap * n) / sum;
+    if (k < 0.7) warnings.add(`Left panel buttons scaled to ${Math.round(k * 100)}% to fit above the ribbon.`);
+  }
   let y = panel.y;
-  for (const it of items) { const h = it.h * k; it.box = { x, y, w: bw, h }; y += h + gap * k; }
+  for (const it of items) {
+    const bw = (it.type === "summary" || it.type === "fgPanel" ? 260 : it.type === "meter" ? 230 : BTN.w) * k, h = it.h * k;  // panels keep their old width
+    it.box = { x: panel.x + (panel.w - bw) / 2, y, w: bw, h }; y += h + gap;
+  }
   return items;
 }
 
@@ -336,7 +358,7 @@ const circleBox = (cx, cy, r) => ({ x: cx - r, y: cy - r, w: r * 2, h: r * 2 });
    ========================================================================= */
 /* el(id, box, draw, opts): opts.editable (default true), opts.resizable (default true), opts.parent, opts.essential (default true) */
 function el(id, box, draw, opts = {}) {
-  return { id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, auto: { x: box.x, y: box.y, w: box.w, h: box.h }, draw, editable: opts.editable !== false, resizable: opts.resizable !== false, parent: opts.parent || null, essential: opts.essential !== false, fields: opts.fields || [] };
+  return { id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, auto: { x: box.x, y: box.y, w: box.w, h: box.h }, draw, editable: opts.editable !== false, resizable: opts.resizable !== false, selectable: opts.editable !== false || !!opts.selectable, parent: opts.parent || null, essential: opts.essential !== false, fields: opts.fields || [] };
 }
 
 function baseElements(state = {}) {
@@ -349,7 +371,7 @@ function baseElements(state = {}) {
   for (const it of layoutLeft(state, L.leftPanel)) out.push(el(it.id, it.box, (ctx, b) => drawLeftItem(ctx, b, it), { fields: leftFields(it) }));
   out.push(el("logo", L.logo, (ctx, b) => drawLogo(ctx, b, !!L.logo.banner), { fields: [{ label: "Game name", path: "gameName" }] }));
   if (L.lobbyClose) out.push(el("lobbyClose", L.lobbyClose, drawTopRight, { resizable: false }));
-  out.push(el("ribbon", RIBBON, ctx => drawRibbon(ctx, state.ribbon || {}), { editable: false }));
+  out.push(el("ribbon", RIBBON, ctx => drawRibbon(ctx, state.ribbon || {}), { editable: false, selectable: true, resizable: false, fields: [{ label: "Credit", path: "credit", type: "number" }, { label: "Base bet", path: "baseBet", type: "number" }] }));
   return out;
 }
 
@@ -359,6 +381,7 @@ function leftFields(it) {
   if (it.type === "buy" || it.type === "rebuy") return fgFields(it.f, [{ label: "Price × bet", key: "priceMultiplier", type: "number" }]);
   if (it.type === "bet") { const i = cfg.betGroups.indexOf(it.g); return [{ label: "Group", path: `betGroups.${i}.name`, options: ["Special Bets", "Ante Bets", "Super Bets"] }]; }
   if (it.type === "fgPanel") return fgFields(it.f, [{ label: "Spins", key: "spins", type: "number" }]);
+  if (it.type === "meter") return fgFields(it.f, [{ label: "Meter value (×)", key: "meterValue", type: "number" }]).slice(1);
   return [];
 }
 
@@ -474,6 +497,10 @@ function drawBackground(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, G.bgTop); g.addColorStop(1, G.bgBottom);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // bleed bands outside the safe area are darker, with a thin edge line, so the
+  // 1777 x 999 safe area always reads in exported images (Darshan, 2026-12-01)
+  ctx.fillStyle = "rgba(0,0,0,.38)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
+  ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(SAFE_X - 2, 0, 2, H); ctx.fillRect(SAFE_X + SAFE_W, 0, 2, H);
 }
 function drawGrid(ctx, f) {
   plate(ctx, f.x - 6, f.y - 6, f.w + 12, f.h + 12, 22, G.frame, G.line, 3);
@@ -557,22 +584,34 @@ function drawLeftItem(ctx, b, it) {
   const t = theme(), x = b.x, y = b.y, bw = b.w, h = b.h, k = h / it.h;
   if (it.type === "buy" || it.type === "rebuy") {
     const re = it.type === "rebuy";
-    plate(ctx, x, y, bw, h, 24, re ? shade(t.accent, -0.35) : t.primary, re ? "#fff" : t.accent, 5);
+    plate(ctx, x, y, bw, h, 30 * k, re ? shade(t.accent, -0.35) : t.primary, re ? "#fff" : t.accent, 5);
     const head = (re ? "RE-BUY " : "BUY ") + it.f.name.toUpperCase();
-    textBlock(ctx, head, x + bw / 2, y + h * 0.38, bw - 30, { size: 30 * k, minSize: 11, maxLines: 2 });
-    text(ctx, money(priceOf(it.f)), x + bw / 2, y + h * 0.78, { size: 32 * k, maxW: bw - 30, color: re ? "#fff" : t.accent, stroke: "rgba(0,0,0,.6)" });
+    textBlock(ctx, head, x + bw / 2, y + h * 0.36, bw - 28 * k, { size: 40 * k, minSize: 11, maxLines: 3 });
+    text(ctx, money(priceOf(it.f)), x + bw / 2, y + h * 0.75, { size: 36 * k, maxW: bw - 28 * k, color: re ? "#fff" : t.accent, stroke: "rgba(0,0,0,.6)" });
   } else if (it.type === "buyN") {
-    plate(ctx, x, y, bw, h, 24, t.primary, t.accent, 5);
-    text(ctx, "BUY FEATURE", x + bw / 2, y + h * 0.38, { size: 34 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
-    text(ctx, `${it.n} OPTIONS`, x + bw / 2, y + h * 0.72, { size: 28 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+    plate(ctx, x, y, bw, h, 30 * k, t.primary, t.accent, 5);
+    textBlock(ctx, "BUY FEATURE", x + bw / 2, y + h * 0.38, bw - 28 * k, { size: 46 * k, minSize: 11, maxLines: 2 });
+    text(ctx, `${it.n} OPTIONS`, x + bw / 2, y + h * 0.71, { size: 30 * k, maxW: bw - 28 * k, color: t.accent, stroke: "rgba(0,0,0,.6)" });
   } else if (it.type === "bet") {
-    plate(ctx, x, y, bw, h, 24, shade(t.primary, -0.3), t.light, 5);
-    text(ctx, it.g.name.toUpperCase(), x + bw / 2, y + h * 0.22, { size: 30 * k, maxW: bw - 30, stroke: "rgba(0,0,0,.6)" });
-    text(ctx, `${it.g.options.length} OPTIONS`, x + bw / 2, y + h * 0.46, { size: 24 * k, maxW: bw - 30, color: t.accent, stroke: "rgba(0,0,0,.6)" });
-    const tw = bw * 0.6, th = h * 0.22, tx = x + (bw - tw) / 2, ty = y + h * 0.62;
+    plate(ctx, x, y, bw, h, 30 * k, shade(t.primary, -0.3), t.light, 5);
+    textBlock(ctx, it.g.name.toUpperCase(), x + bw / 2, y + h * 0.27, bw - 28 * k, { size: 42 * k, minSize: 11, maxLines: 2 });
+    text(ctx, `${it.g.options.length} OPTION${it.g.options.length === 1 ? "" : "S"}`, x + bw / 2, y + h * 0.565, { size: 28 * k, maxW: bw - 28 * k, color: t.accent, stroke: "rgba(0,0,0,.6)" });
+    const tw = bw * 0.74, th = h * 0.21, tx = x + (bw - tw) / 2, ty = y + h * 0.66;
     rr(ctx, tx, ty, tw, th, th / 2); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.stroke();
     ctx.beginPath(); ctx.arc(tx + th / 2, ty + th / 2, th / 2 - 4, 0, Math.PI * 2); ctx.fillStyle = G.line; ctx.fill();
     text(ctx, "OFF", tx + tw - 14, ty + th / 2 + 1, { size: 18 * k, align: "right", color: G.textSub });
+  } else if (it.type === "meter") {
+    // total multiplier meter: round badge with a spiked rim and the value, e.g. "2X"
+    const cx = x + bw / 2, cy = y + h * 0.46, r = Math.min(bw, h) * 0.4;
+    ctx.save(); ctx.beginPath();
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2 - Math.PI / 2, rr2 = i % 2 ? r * 1.0 : r * 1.14; ctx.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2); }
+    ctx.closePath(); ctx.fillStyle = G.panelAlt; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = G.line; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2); ctx.fillStyle = G.frameInner; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = G.frame; ctx.stroke();
+    ctx.restore();
+    text(ctx, "MULTIPLIER", cx, cy - r * 0.46, { size: 15 * k, maxW: r * 1.3, color: G.textSub });
+    text(ctx, `${+it.f.meterValue || 1}X`, cx, cy + r * 0.14, { size: 64 * k, maxW: r * 1.4 });
+    plate(ctx, cx - bw * 0.32, y + h - 44 * k, bw * 0.64, 36 * k, 12 * k, G.panel, G.line, 2);
+    text(ctx, "TOTAL", cx, y + h - 26 * k, { size: 20 * k, maxW: bw * 0.6 });
   } else if (it.type === "fgPanel") {
     plate(ctx, x, y, bw, h, 24, G.frameInner, G.line, 4);
     text(ctx, "FREE SPINS", x + bw / 2, y + h * 0.15, { size: 30 * k, maxW: bw - 30 });
@@ -865,7 +904,7 @@ function field(label, path, type = "text", opts = {}) {
   let el;
   if (type === "select") { el = document.createElement("select"); opts.options.forEach(o => { const op = document.createElement("option"); op.value = o; op.textContent = o; el.appendChild(op); }); el.value = getPath(cfg, path); }
   else { el = document.createElement("input"); el.type = type; if (type === "checkbox") el.checked = !!getPath(cfg, path); else el.value = opts.fmt ? opts.fmt(getPath(cfg, path)) : getPath(cfg, path); if (opts.step) el.step = opts.step; }
-  el.addEventListener("change", () => { normalise(cfg); checkpoint(); onChange(true); });
+  el.addEventListener("change", () => { normalise(cfg); checkpoint(); onChange(true); if (opts.rebuildOnChange) buildForm(); });
   el.addEventListener("input", () => {
     let v = type === "checkbox" ? el.checked : type === "number" ? parseFloat(el.value) : el.value;
     if (type === "number" && isNaN(v)) return;
@@ -874,10 +913,33 @@ function field(label, path, type = "text", opts = {}) {
   });
   wrap.appendChild(el); return wrap;
 }
+/* Form sections are collapsible and only one is open at a time, so the form stays short (Darshan, 2026-12-01). */
+let openSection = "Grid";
+const formPick = { fg: 0, bg: 0, opt: 0, tier: 0 };   // which free game / bet group / option / tier the form shows
 function fs(title, children, hint) {
-  const f = document.createElement("fieldset"); f.innerHTML = `<legend>${title}</legend>`;
-  if (hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = hint; f.appendChild(h); }
-  children.forEach(c => c && f.appendChild(c)); return f;
+  const f = document.createElement("details"); f.className = "sec"; f.open = openSection === title;
+  const sm = document.createElement("summary"); sm.textContent = title; f.appendChild(sm);
+  const body = document.createElement("div"); body.className = "body"; f.appendChild(body);
+  if (hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = hint; body.appendChild(h); }
+  children.forEach(c => c && body.appendChild(c));
+  f.addEventListener("toggle", () => {
+    if (f.open) { openSection = title; document.querySelectorAll("#form details.sec").forEach(d => { if (d !== f) d.open = false; }); }
+    else if (openSection === title) openSection = null;
+  });
+  return f;
+}
+/* A dropdown that picks one item of a list (free game, bet group, ...) plus Add and Remove buttons. */
+function picker(label, key, names, onAdd, onRemove) {
+  const row = document.createElement("div"); row.className = "pick";
+  formPick[key] = Math.max(0, Math.min(formPick[key], names.length - 1));
+  const sel = document.createElement("select"); sel.setAttribute("aria-label", label);
+  names.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = `${i + 1}. ${n}`; sel.appendChild(o); });
+  sel.value = formPick[key]; sel.onchange = () => { formPick[key] = +sel.value; buildForm(); };
+  const sp = document.createElement("span"); sp.textContent = label; sp.style.color = "var(--muted)";
+  if (names.length) row.append(sp, sel);
+  if (onAdd) row.append(btn("Add", () => { onAdd(); formPick[key] = names.length; onChange(true); }));
+  if (onRemove && names.length) row.append(btn("Remove", () => { onRemove(formPick[key]); formPick[key] = Math.max(0, formPick[key] - 1); onChange(true); }));
+  return row;
 }
 function btn(label, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
 const listParse = s => s.split(",").map(x => x.trim()).filter(Boolean);
@@ -893,14 +955,8 @@ function buildForm() {
   io.append(btn("Import JSON", () => fileIn.click()), btn("Export JSON", () => saveBlob(new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" }), slug(cfg.gameName) + "_config.json")), btn("Reset to defaults", () => loadConfig(DEFAULT_CONFIG)), fileIn);
   F.appendChild(io);
 
-  F.appendChild(fs("Game", [
-    field("Game name", "gameName"),
-    field("Currency symbol", "currency.symbol"),
-    field("Decimals", "currency.decimals", "number"),
-    field("Credit", "credit", "number", { step: "0.01" }),
-    field("Base bet", "baseBet", "number", { step: "0.01" }),
-    field("Seed", "seed", "number")
-  ], "Style is grey wireframe (no palettes)."));
+  // The Game panel was removed (Darshan, 2026-12-01). Game name is edited by clicking the logo,
+  // credit and bet by clicking the bottom ribbon; currency, decimals and seed keep their defaults.
 
   const g = cfg.grid;
   F.appendChild(fs("Grid", [
@@ -921,44 +977,40 @@ function buildForm() {
     field("Mascot", "mascot.enabled", "checkbox")
   ], "Banner applies to top-center. Right-side logo removes the mascot."));
 
-  // free games
-  const fg = cfg.freeGames.map((f, i) => {
-    const d = document.createElement("div"); d.className = "item";
-    const head = document.createElement("div"); head.className = "head"; head.innerHTML = `<b>Free game ${i + 1}</b>`;
-    head.appendChild(btn("Remove", () => { cfg.freeGames.splice(i, 1); onChange(true); }));
-    d.append(head,
-      field("Name", `freeGames.${i}.name`),
-      field("Spins", `freeGames.${i}.spins`, "number"),
-      field("Price × bet", `freeGames.${i}.priceMultiplier`, "number"),
-      field("Description", `freeGames.${i}.description`),
-      field("Buyable", `freeGames.${i}.buyable`, "checkbox", { rebuild: true }),
-      field("Intro extra line", `freeGames.${i}.introExtraLine`),
-      field("Outro win amount", `freeGames.${i}.outroWin`, "number", { step: "0.01" }));
-    return d;
-  });
+  // free games: pick one from a dropdown, edit only that one
+  const fgPick = picker("Free game", "fg", cfg.freeGames.map(f => f.name),
+    () => cfg.freeGames.push({ name: "Free Spins " + (cfg.freeGames.length + 1), spins: 10, priceMultiplier: 100, description: "", buyable: true, introExtraLine: "", outroWin: 500, meter: true, meterValue: 2 }),
+    i => cfg.freeGames.splice(i, 1));
+  const fi = formPick.fg, fgFieldsEl = cfg.freeGames[fi] ? [
+    field("Name", `freeGames.${fi}.name`, "text", { rebuildOnChange: true }),
+    field("Spins", `freeGames.${fi}.spins`, "number"),
+    field("Price × bet", `freeGames.${fi}.priceMultiplier`, "number"),
+    field("Description", `freeGames.${fi}.description`),
+    field("Buyable", `freeGames.${fi}.buyable`, "checkbox", { rebuild: true }),
+    field("Intro extra line", `freeGames.${fi}.introExtraLine`),
+    field("Outro win amount", `freeGames.${fi}.outroWin`, "number", { step: "0.01" }),
+    field("Multiplier meter", `freeGames.${fi}.meter`, "checkbox"),
+    field("Meter value (×)", `freeGames.${fi}.meterValue`, "number")
+  ] : [];
   const bNames = buyables().map(f => f.name);
-  F.appendChild(fs("Free games and buy feature", [...fg,
-    btn("Add free game", () => { cfg.freeGames.push({ name: "Free Spins " + (cfg.freeGames.length + 1), spins: 10, priceMultiplier: 100, description: "", buyable: true, introExtraLine: "", outroWin: 500 }); onChange(true); }),
+  F.appendChild(fs("Free games and buy feature", [fgPick, ...fgFieldsEl,
     bNames.length ? field("Re-buy feature", "rebuyFeature", "select", { options: bNames }) : null
   ], "1 buyable: one button. 2: two stacked priced buttons. 3+: one BUY FEATURE / N OPTIONS button and popup."));
 
-  // bet groups
-  const bg = cfg.betGroups.map((g, i) => {
-    const d = document.createElement("div"); d.className = "item";
-    const head = document.createElement("div"); head.className = "head"; head.innerHTML = `<b>Bet group ${i + 1}</b>`;
-    head.appendChild(btn("Remove", () => { cfg.betGroups.splice(i, 1); onChange(true); }));
-    d.append(head, field("Name", `betGroups.${i}.name`, "select", { options: ["Special Bets", "Ante Bets", "Super Bets"], rebuild: true }));
-    g.options.forEach((o, j) => {
-      const od = document.createElement("div"); od.className = "item";
-      const oh = document.createElement("div"); oh.className = "head"; oh.innerHTML = `<span>Option ${j + 1}</span>`;
-      oh.appendChild(btn("Remove", () => { g.options.splice(j, 1); onChange(true); }));
-      od.append(oh, field("Name", `betGroups.${i}.options.${j}.name`), field("Bet ×", `betGroups.${i}.options.${j}.betMultiplier`, "number", { step: "0.1" }), field("Description", `betGroups.${i}.options.${j}.description`));
-      d.appendChild(od);
-    });
-    d.appendChild(btn("Add option", () => { g.options.push({ name: "Option " + (g.options.length + 1), betMultiplier: 1.5, description: "" }); onChange(true); }));
-    return d;
-  });
-  F.appendChild(fs("Bet groups", [...bg, btn("Add bet group", () => { cfg.betGroups.push({ name: "Ante Bets", options: [{ name: "Ante Bet", betMultiplier: 1.25, description: "" }] }); onChange(true); })]));
+  // bet groups: pick a group, then pick one of its options
+  const bgPick = picker("Bet group", "bg", cfg.betGroups.map(g => g.name),
+    () => cfg.betGroups.push({ name: "Ante Bets", options: [{ name: "Ante Bet", betMultiplier: 1.25, description: "" }] }),
+    i => cfg.betGroups.splice(i, 1));
+  const gi = formPick.bg, grp = cfg.betGroups[gi], bgEls = [];
+  if (grp) {
+    bgEls.push(field("Group name", `betGroups.${gi}.name`, "select", { options: ["Special Bets", "Ante Bets", "Super Bets"], rebuild: true }));
+    bgEls.push(picker("Option", "opt", grp.options.map(o => o.name),
+      () => grp.options.push({ name: "Option " + (grp.options.length + 1), betMultiplier: 1.5, description: "" }),
+      j => grp.options.splice(j, 1)));
+    const oi = formPick.opt;
+    if (grp.options[oi]) bgEls.push(field("Option name", `betGroups.${gi}.options.${oi}.name`, "text", { rebuildOnChange: true }), field("Bet ×", `betGroups.${gi}.options.${oi}.betMultiplier`, "number", { step: "0.1" }), field("Description", `betGroups.${gi}.options.${oi}.description`));
+  }
+  F.appendChild(fs("Bet groups", [bgPick, ...bgEls]));
 
   F.appendChild(fs("Optional elements", [
     field("Jackpot bar", "jackpots.enabled", "checkbox"),
@@ -971,14 +1023,9 @@ function buildForm() {
     field("Summary rows (count:amount)", "winSummary.rows", "text", { fmt: v => v.map(r => `${r.count}:${r.amount}`).join(", "), parse: countAmtList })
   ]));
 
-  const bw = cfg.bigWins.map((t, i) => {
-    const d = document.createElement("div"); d.className = "item";
-    const head = document.createElement("div"); head.className = "head"; head.innerHTML = `<b>Tier ${i + 1}</b>`;
-    head.appendChild(btn("Remove", () => { cfg.bigWins.splice(i, 1); onChange(true); }));
-    d.append(head, field("Name", `bigWins.${i}.name`), field("Multiplier × bet", `bigWins.${i}.multiplier`, "number"));
-    return d;
-  });
-  F.appendChild(fs("Big wins", [...bw, cfg.bigWins.length < 5 ? btn("Add tier", () => { cfg.bigWins.push({ name: "SUPER WIN", multiplier: 100 }); onChange(true); }) : null], "Up to 5 tiers. Amount shown = multiplier × base bet."));
+  const tPick = picker("Tier", "tier", cfg.bigWins.map(t => t.name), cfg.bigWins.length < 5 ? () => cfg.bigWins.push({ name: "SUPER WIN", multiplier: 100 }) : null, i => cfg.bigWins.splice(i, 1));
+  const ti = formPick.tier, tEls = cfg.bigWins[ti] ? [field("Name", `bigWins.${ti}.name`, "text", { rebuildOnChange: true }), field("Multiplier × bet", `bigWins.${ti}.multiplier`, "number")] : [];
+  F.appendChild(fs("Big wins", [tPick, ...tEls], "Up to 5 tiers. Amount shown = multiplier × base bet."));
 
   F.appendChild(fs("Bottom ribbon", [
     field("Message", "ribbon.message"),
@@ -1006,6 +1053,7 @@ function normalise(c) {
   c.symbols.high = clamp(c.symbols.high, 0, 8, 4) | 0; c.symbols.low = clamp(c.symbols.low, 0, 8, 6) | 0;
   c.currency.decimals = clamp(c.currency.decimals, 0, 4, 2) | 0;
   c.export.jpgQuality = clamp(c.export.jpgQuality, 0.1, 1, 0.92);
+  (c.freeGames || []).forEach(f => { if (typeof f.meter !== "boolean") f.meter = true; f.meterValue = clamp(f.meterValue, 1, 99999, 2); });  // total multiplier meter (ref13)
   c.bigWins = (c.bigWins || []).slice(0, 5);
   c.jackpots.tiers = (c.jackpots.tiers || []).slice(0, 4);
   c.multiplierTube.values = (c.multiplierTube.values || []).slice(0, 5);
@@ -1109,7 +1157,7 @@ function handlesOf(b) {
 function hitTest(p) {
   // topmost first: popup parts, popup, then the base scene
   const order = [...(currentScene ? currentScene.overlay : []).slice().reverse(), ...(currentScene ? currentScene.base : []).slice().reverse()];
-  return order.find(e => e.editable && !e.hidden && inBox(p, e.box)) || null;
+  return order.find(e => e.selectable && !e.hidden && inBox(p, e.box)) || null;
 }
 
 /* snapping: safe area edges and centre lines, and edges / centres of other elements (Q4) */
@@ -1157,7 +1205,7 @@ stage.addEventListener("pointerdown", ev => {
   const target = handle ? sel : hitTest(p);
   selectedId = target ? target.id : null;
   syncScope(target);
-  if (target) { drag = { id: target.id, handle: handle ? handle.name : null, start: p, box0: { ...target.box }, moved: false, rect: stage.getBoundingClientRect() }; stage.setPointerCapture(ev.pointerId); }
+  if (target && target.editable) { drag = { id: target.id, handle: handle ? handle.name : null, start: p, box0: { ...target.box }, moved: false, rect: stage.getBoundingClientRect() }; stage.setPointerCapture(ev.pointerId); }
   renderStage();
 });
 stage.addEventListener("pointermove", ev => {
@@ -1165,7 +1213,7 @@ stage.addEventListener("pointermove", ev => {
   if (!drag) {
     const sel = selectedId && findEl(selectedId);
     const onHandle = sel && sel.resizable && !sel.hidden && handlesOf(sel.box).find(h => Math.abs(p.x - h.x) <= HANDLE * p.k && Math.abs(p.y - h.y) <= HANDLE * p.k);
-    stage.style.cursor = onHandle ? (["n", "s"].includes(onHandle.name) ? "ns-resize" : ["e", "w"].includes(onHandle.name) ? "ew-resize" : ["nw", "se"].includes(onHandle.name) ? "nwse-resize" : "nesw-resize") : hitTest(p) ? "move" : "default";
+    stage.style.cursor = onHandle ? (["n", "s"].includes(onHandle.name) ? "ns-resize" : ["e", "w"].includes(onHandle.name) ? "ew-resize" : ["nw", "se"].includes(onHandle.name) ? "nwse-resize" : "nesw-resize") : (h => h ? (h.editable ? "move" : "pointer") : "default")(hitTest(p));
     return;
   }
   const e = findEl(drag.id); if (!e) return;
@@ -1224,17 +1272,18 @@ document.addEventListener("keydown", ev => {
 /* inspector */
 function updateInspector() {
   const ins = $("#inspector"); if (!ins) return;
-  const sel = $("#insEl"), els = allEls().filter(e => e.editable);
+  const sel = $("#insEl"), els = allEls().filter(e => e.selectable);
   const opts = ['<option value="">(select an element)</option>'].concat(els.map(e => `<option value="${e.id}">${e.layer === "overlay" ? "Popup: " : ""}${e.id}${e.hidden ? " (hidden)" : ""}</option>`)).join("");
   if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
   sel.value = selectedId || "";
   const e = selectedId && findEl(selectedId);
   ins.classList.toggle("none", !e);
-  const src = !e ? "" : e.source === "auto" ? "Automatic position" : e.source === "all" ? "Edited for all screens" : "Edited for this screen only";
+  const src = !e ? "" : !e.editable ? "Fixed position (text only)" : e.source === "auto" ? "Automatic position" : e.source === "all" ? "Edited for all screens" : "Edited for this screen only";
   $("#insSource").textContent = src;
   const fields = { insX: "x", insY: "y", insW: "w", insH: "h" };
-  for (const [id, k] of Object.entries(fields)) { const inp = $("#" + id); if (document.activeElement !== inp) inp.value = e ? Math.round(e.box[k]) : ""; inp.disabled = !e || ((k === "w" || k === "h") && !e.resizable); }
+  for (const [id, k] of Object.entries(fields)) { const inp = $("#" + id); if (document.activeElement !== inp) inp.value = e ? Math.round(e.box[k]) : ""; inp.disabled = !e || !e.editable || ((k === "w" || k === "h") && !e.resizable); }
   $("#insVis").checked = e ? !e.hidden : false;
+  $("#insVis").disabled = $("#insReset").disabled = !e || !e.editable;
   const F = $("#insFields"), key = e ? e.id + "|" + e.fields.map(f => f.path).join(",") : "";
   if (F.dataset.key !== key) {
     F.dataset.key = key; F.innerHTML = "";
@@ -1242,7 +1291,7 @@ function updateInspector() {
   }
 }
 function setBoxFromInspector() {
-  const e = selectedId && findEl(selectedId); if (!e) return;
+  const e = selectedId && findEl(selectedId); if (!e || !e.editable) return;
   const v = id => parseFloat($("#" + id).value);
   const b = clampBox({ x: v("insX"), y: v("insY"), w: e.resizable ? v("insW") : e.box.w, h: e.resizable ? v("insH") : e.box.h }, limitBoxOf(e));
   if ([b.x, b.y, b.w, b.h].some(isNaN)) return;
@@ -1250,11 +1299,11 @@ function setBoxFromInspector() {
   checkpoint(); onChange(false);
 }
 ["insX", "insY", "insW", "insH"].forEach(id => $("#" + id).addEventListener("change", setBoxFromInspector));
-$("#insVis").addEventListener("change", () => { const e = selectedId && findEl(selectedId); if (!e) return; writeOverride(e, { visible: $("#insVis").checked }); checkpoint(); onChange(false); });
+$("#insVis").addEventListener("change", () => { const e = selectedId && findEl(selectedId); if (!e || !e.editable) return; writeOverride(e, { visible: $("#insVis").checked }); checkpoint(); onChange(false); });
 $("#insEl").addEventListener("change", () => { selectedId = $("#insEl").value || null; syncScope(selectedId && findEl(selectedId)); renderStage(); });
 /* show the layer an edited element comes from; an unedited element keeps the current choice */
 function syncScope(e) { if (e && e.source !== "auto") document.querySelector(`input[name=scope][value=${e.source === "screen" ? "screen" : "all"}]`).checked = true; }
-$("#insReset").addEventListener("click", () => { const e = selectedId && findEl(selectedId); if (!e) return; resetElement(e); checkpoint(); onChange(false); });
+$("#insReset").addEventListener("click", () => { const e = selectedId && findEl(selectedId); if (!e || !e.editable) return; resetElement(e); checkpoint(); onChange(false); });
 $("#insResetAll").addEventListener("click", () => { if (!confirmResetAll()) return; cfg.layoutOverrides = { all: {}, screens: {} }; checkpoint(); onChange(false); });
 function confirmResetAll() { const b = $("#insResetAll"); if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "Reset all edits"; return true; } b.dataset.armed = "1"; b.textContent = "Click again to reset all"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Reset all edits"; }, 3000); return false; }
 $("#btnUndo").addEventListener("click", undo);
