@@ -596,6 +596,8 @@ Screen keys are the screen's file name without the game slug and extension, so t
 
 ## 18. Phase 11: later features (proposed, awaiting Darshan's answers)
 
+**Decision (Darshan, 2026-12-01): keep grey only.** 11.1 (art upload) and 11.2 (colour themes) are dropped and will not be built. 11.3 (portrait) is deferred until landscape is signed off. The proposals below are kept for reference only.
+
 Request (Darshan, 2026-12-01): "implement next phases". Phase 11 holds three features from PS 13. The references item is closed (the repository is private). Nothing here is built until the questions in 18.4 are answered; proposed defaults are in *italics*.
 
 Proposed order: 11.1 real art upload, 11.2 colour themes, 11.3 portrait / mobile layout. Each is built, checked and reported on its own.

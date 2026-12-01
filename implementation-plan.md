@@ -238,8 +238,8 @@ Design and questions: ARCH 18. Built one item at a time, each reported and repub
 | Item | Status | Waiting on |
 |---|---|---|
 | Repository visibility / references | Done (repository private, ARCH 14) | none |
-| 11.1 Real art upload (images replace placeholders in any slot) | Not started | Q1 to Q4 |
-| 11.2 Colour themes (presets + custom; grey stays default) | Not started | Q5, Q6 (swatch approval) |
+| 11.1 Real art upload (images replace placeholders in any slot) | Dropped: keep grey only (Darshan, 2026-12-01) | none |
+| 11.2 Colour themes (presets + custom; grey stays default) | Dropped: keep grey only (Darshan, 2026-12-01) | none |
 | 11.3 Portrait / mobile layout | Deferred until landscape is finished (Darshan, 2026-12-01) | Landscape sign-off, then Q7 to Q9 |
 
 Each item is done when its feature works in the tool and the team link, `tests/render-check.js` and `tests/editor-check.js` still pass, grey wireframe images without uploads or themes stay pixel identical, and new checks cover the feature.
