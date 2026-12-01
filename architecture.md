@@ -460,3 +460,98 @@ Darshan's answer (2026-12-01): "doesn't matter as we're creating just wireframes
 | Q5 | Screen numbering | Section 8 numbering, following Darshan's flow. |
 | Q6 | Confirm Buy from popup (N >= 3) | One image, using the first buyable feature. |
 | Q7 | Free game in-play look | Same as base game; only the left panel and ribbon message change. |
+
+---
+
+## 17. Manual editing and drag and drop (proposed, awaiting Darshan's OK)
+
+Request (Darshan, 2026-12-01): "I must get controls to be able to change anything in the tool. You need to add drag and drop to adjust things manually."
+
+Nothing in this section is built until Darshan answers the questions in 17.8. Where a question is open, the text shows the proposed default in *italics*.
+
+### 17.1 Idea
+
+The layout engine (section 6) still computes every box automatically. Manual edits are stored as **overrides** on top of it: for each element, an optional `{x, y, w, h}` and optional extra properties. When an override exists, the renderer uses it instead of the computed box. "Reset" removes the override and the element goes back to its automatic place.
+
+```
+ config ──► layout engine ──► computed boxes ──► apply overrides ──► renderer
+                                                       ▲
+                     drag / resize / inspector edits ──┘
+```
+
+### 17.2 Editable elements
+
+Every element the renderer draws gets a stable id. Proposed list:
+
+| Id | Element | Move | Resize | Notes |
+|---|---|---|---|---|
+| `logo` | Logo plate or banner | yes | yes | |
+| `mascot` | Mascot | yes | yes | |
+| `grid` | Grid frame with cells | yes | yes | Cells re-fit to the new frame size |
+| `jackpot` | Jackpot bar | yes | yes | |
+| `backdrop` | Feature backdrop | yes | yes | |
+| `tube` | Multiplier tube | yes | yes | |
+| `leftPanel` | Left panel stack as a whole | yes | *no* | Q2: or each button separately |
+| `winSummary` | Win summary panel | yes | yes | |
+| `lobbyClose` | Lobby and Close buttons | yes | no | |
+| `ribbon.*` | Ribbon items (credit/bet, message, spin, bet -/+, autoplay, menu icons) | *no* | *no* | Q3: the ribbon is fixed by the rules (PS 7) |
+| `modal` | Popup / overlay body on a popup screen | *no* | *no* | Q5 |
+
+### 17.3 Interaction (preview canvas)
+
+- **Select**: click an element. It gets a highlight outline and 8 resize handles (if resizable). Click empty space to deselect.
+- **Move**: drag the element. Arrow keys nudge 1 px, Shift + arrow 10 px.
+- **Resize**: drag a handle. Shift keeps the aspect ratio.
+- **Snapping** (Q4): *snap to the safe area edges and centre lines, and to edges and centres of other elements, within 8 px; hold Alt to drag without snapping.* A thin guide line shows while snapped.
+- **Safe area** (Q4): *an element cannot be dragged outside the safe area; it stops at the edge.* The overlay is always visible while editing.
+- The preview maps mouse position to canvas coordinates using the preview scale, so edits are in true 2500 x 999 pixels.
+
+### 17.4 Inspector (controls for "change anything")
+
+A panel that shows the selected element:
+
+- X, Y, W, H number fields (safe area coordinates), live linked to dragging.
+- Visible on/off.
+- Label text where the element has text (logo name, button labels, ribbon message, popup titles) (Q6).
+- "Reset this element" and "Reset all".
+
+All existing form fields (section 9) stay. The inspector adds per element control; it does not replace the form.
+
+### 17.5 Scope of an edit (Q1)
+
+*Proposed: an edit applies to the element on every screen (one shared layout), because the base scene sits under every popup and overlay and should match. Popup and overlay contents are not affected.*
+
+Alternative: per screen overrides, where each screen can have its own positions.
+
+### 17.6 Undo, saving
+
+- **Undo / Redo** (Q7): *Ctrl+Z / Ctrl+Shift+Z, last 50 edits.*
+- **Saving**: overrides are saved in the config JSON under a new `layoutOverrides` key, so Export JSON / Import JSON keeps manual layouts and the same JSON still gives identical images (AC 10):
+
+```json
+"layoutOverrides": {
+  "logo":   { "x": 600, "y": 10, "w": 560, "h": 120 },
+  "mascot": { "visible": false },
+  "grid":   { "x": 380, "y": 120, "w": 960, "h": 740 }
+}
+```
+
+### 17.7 Validation with manual edits
+
+- Overrides are clamped to the safe area on load (an old JSON can never place an element outside it).
+- Overlap between elements is allowed but shown as a warning (Q8).
+- The 4-button limit and other rules in section 11 still apply.
+- Changing a config field that changes an element's shape (for example grid type) keeps its override box; the content re-fits inside it.
+
+### 17.8 Questions for Darshan
+
+| # | Question | Proposed default |
+|---|---|---|
+| Q1 | Should a manual edit apply to all screens, or only to the screen where you made it? | All screens |
+| Q2 | Left panel: drag the whole stack as one block, or each button on its own? | Whole stack |
+| Q3 | Bottom ribbon: keep it fixed (as the rules say), or make its items draggable too? | Fixed |
+| Q4 | Snapping to the safe area and other elements, and stopping elements at the safe area edge: OK? | Yes, Alt to turn off snapping |
+| Q5 | Popups and overlays (Buy Feature, Confirm Buy, intro, outro, big win): editable too, or base layout only? | Base layout only |
+| Q6 | Should every text label be editable from the inspector, or only position, size and visibility? | Position, size, visibility, plus the text fields that already exist in the form |
+| Q7 | Undo / redo needed? | Yes, 50 steps |
+| Q8 | Overlapping elements: allow with a warning, or block? | Allow with a warning |
