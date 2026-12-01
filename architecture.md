@@ -467,7 +467,7 @@ Darshan's answer (2026-12-01): "doesn't matter as we're creating just wireframes
 
 Request (Darshan, 2026-12-01): "I must get controls to be able to change anything in the tool. You need to add drag and drop to adjust things manually."
 
-Darshan answered the design questions on 2026-12-01 (17.8). Not built yet: building starts when Darshan says go (implementation plan, phase 9).
+Darshan answered the design questions on 2026-12-01 (17.8). Built in implementation plan phase 9.
 
 ### 17.1 Idea
 
@@ -498,7 +498,7 @@ Every element the renderer draws gets a stable id.
 | `jackpot` | Jackpot bar | yes | yes | |
 | `backdrop` | Feature backdrop | yes | yes | |
 | `tube` | Multiplier tube | yes | yes | |
-| `left.buy.{n}`, `left.buyN`, `left.rebuy`, `left.bet.{n}`, `left.fgPanel` | Each left panel button and the free game panel, on its own (Q2) | yes | yes | Once a button is moved, the automatic stack no longer moves it |
+| `left.buy.{n}`, `left.buyN`, `left.rebuy`, `left.bet.{n}`, `left.fgPanel` | Each left panel button and the free game panel, on its own (Q2) | yes | yes | A moved button keeps its own position; the other buttons stay where the automatic stack puts them (they do not jump to fill the gap) |
 | `winSummary` | Win summary panel | yes | yes | |
 | `lobbyClose` | Lobby and Close buttons | yes | no | |
 | `ribbon.*` | Bottom ribbon and its items | no | no | Fixed (Q3, PS 7) |
@@ -568,7 +568,7 @@ Screen keys are the screen's file name without the game slug and extension, so t
 ### 17.7 Validation with manual edits
 
 - Overrides are clamped to the safe area on load (an old JSON can never place an element outside it).
-- Overlapping elements are allowed; each overlap is listed as a warning naming both elements and the screen (Q8).
+- Overlapping elements are allowed; each overlap involving a manually edited element is listed as a warning naming both elements and the screen (Q8). Overlaps that the automatic layout makes on purpose (for example the logo over the grid frame top) are not warned about.
 - An override for an element that no longer exists (for example a removed free game) is kept in the JSON but ignored, with a warning.
 - The 4-button limit and other rules in section 11 still apply.
 - Changing a config field that changes an element's shape (for example grid type) keeps its override box; the content re-fits inside it.

@@ -24,7 +24,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | 6 | Export: PNG, JPG, ZIP | Done | 4 |
 | 7 | Automated checks for every acceptance criterion | Done | 4 to 6 |
 | 8 | Code structure clean-up to match ARCH section 4 | Done | 7 |
-| 9 | Manual editing and drag and drop (ARCH 17) | Not started, waiting for go | 8 |
+| 9 | Manual editing and drag and drop (ARCH 17) | Done | 8 |
 | 10 | Cross-browser check, merge, GitHub Pages | Not started | 7 (9 if it ships in v1) |
 | 11 | Later (not v1) | Not planned | 10 |
 
@@ -185,11 +185,11 @@ Result 2026-12-01 after phase 8: 1,399 checks passed, 0 failed (box-level safe a
 
 ---
 
-## Phase 9: Manual editing and drag and drop (Not started, waiting for go)
+## Phase 9: Manual editing and drag and drop (Done)
 
 **Goal:** Darshan can change anything and move or resize elements by hand (ARCH 17).
 
-Design decisions are settled (ARCH 17.8): per-screen edits when needed (All screens by default, This screen only on request), left buttons move individually, ribbon fixed, snapping with Alt for free movement, popups editable, inspector edits position / size / visibility plus existing form text, undo / redo 50 steps, overlaps allowed with a warning. Building starts when Darshan says go.
+Design decisions are settled (ARCH 17.8): per-screen edits when needed (All screens by default, This screen only on request), left buttons move individually, ribbon fixed, snapping with Alt for free movement, popups editable, inspector edits position / size / visibility plus existing form text, undo / redo 50 steps, overlaps allowed with a warning. Built 2026-12-01. Checks: `tests/editor-check.js` (30 checks, all pass); `tests/render-check.js` still passes and the 110 test images are pixel identical to before (edits only change images when an edit exists).
 
 Steps (each one shippable on its own):
 
@@ -197,7 +197,7 @@ Steps (each one shippable on its own):
 |---|---|---|
 | 9.1 | Element ids for everything editable | Base scene ids, one id per left panel button, popup and overlay part ids (ARCH 17.2). Popup parts positioned relative to their popup. Needs phase 8 |
 | 9.2 | Overrides in the data model | `layoutOverrides.all` and `layoutOverrides.screens[screenKey]`, each per element `{x, y, w, h, visible}`; applied after the layout engine in order automatic → all → this screen; clamped to the safe area on load; saved in Export JSON |
-| 9.3 | Left panel buttons as individual elements | A moved button leaves the automatic stack; the others keep stacking |
+| 9.3 | Left panel buttons as individual elements | A moved button keeps its own position; the others stay where the automatic stack puts them |
 | 9.4 | Hit testing | Mouse → canvas coordinates using the preview scale; topmost element first (popup part, popup, base scene) |
 | 9.5 | Selection | Click to select; outline and 8 handles on the preview only (never in exports) |
 | 9.6 | Move | Drag; arrow keys 1 px, Shift + arrow 10 px |

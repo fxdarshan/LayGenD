@@ -19,6 +19,7 @@ async function inspect(config) {
   const L = window.LayGenD;
   L.loadConfig(config);
   await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+  L.sweep();
   const mk = () => { const c = document.createElement('canvas'); c.width = L.W; c.height = L.H; return c; };
   const pixels = c => c.getContext('2d').getImageData(0, 0, L.W, L.H).data;
   const region = (px, x0, y0, x1, y1) => { const out = []; for (let y = y0; y < y1; y++) out.push(px.subarray((y * L.W + x0) * 4, (y * L.W + x1) * 4)); return out; };

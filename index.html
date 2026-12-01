@@ -31,6 +31,16 @@
   .hint { color:var(--muted); font-size:12px; margin:4px 0; }
   #tabs { display:flex; gap:6px; flex-wrap:wrap; }
   #tabs button.active { background:#3b5bdb; border-color:#4c6ef5; }
+  #inspector { border:1px solid var(--line); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; background:var(--panel); }
+  #inspector label { display:inline-flex; align-items:center; gap:6px; margin:0; color:var(--text); white-space:nowrap; }
+  #inspector label > span { flex:none; color:var(--muted); }
+  #inspector input[type=radio] { width:auto; }
+  #insFields label input, #insFields label select { width:200px; }
+  #inspector .toolbar input[type=number] { width:80px; }
+  #inspector .toolbar input:not([type]) { width:200px; }
+  #inspector select { width:auto; }
+  #inspector.none #insBox, #inspector.none #insFields, #inspector.none #insScope { opacity:.4; pointer-events:none; }
+  #stage { cursor:default; touch-action:none; }
   #stage { width:100%; background:#000; border:1px solid var(--line); border-radius:6px; display:block; }
   #warnings { color:#ffb347; font-size:13px; }
   #warnings div::before { content:"⚠ "; }
@@ -58,6 +68,30 @@
     </div>
     <div id="tabs"></div>
     <canvas id="stage" width="2500" height="999"></canvas>
+    <div id="inspector">
+      <div class="toolbar">
+        <b>Edit</b>
+        <select id="insEl" title="Select an element (also lists hidden ones)"></select>
+        <span id="insScope">
+          <label><input type="radio" name="scope" value="all" checked> All screens</label>
+          <label><input type="radio" name="scope" value="screen"> This screen only</label>
+        </span>
+        <span id="insSource" class="hint"></span>
+      </div>
+      <div class="toolbar" id="insBox">
+        <label>X <input type="number" id="insX" step="1"></label>
+        <label>Y <input type="number" id="insY" step="1"></label>
+        <label>W <input type="number" id="insW" step="1"></label>
+        <label>H <input type="number" id="insH" step="1"></label>
+        <label><input type="checkbox" id="insVis"> Visible</label>
+        <button id="insReset">Reset element</button>
+        <button id="insResetAll">Reset all edits</button>
+        <button id="btnUndo" title="Ctrl+Z">Undo</button>
+        <button id="btnRedo" title="Ctrl+Shift+Z">Redo</button>
+      </div>
+      <div class="toolbar" id="insFields"></div>
+      <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the safe area and to each other; hold Alt to move freely. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
+    </div>
     <div id="warnings"></div>
   </section>
 </main>
@@ -101,7 +135,8 @@ const DEFAULT_CONFIG = {
   ribbon: { message: "HOLD SPACE FOR TURBO SPIN", secondLine: "", showLobbyAndClose: false },
   rebuyFeature: "Super Free Spins",
   export: { format: "png", jpgQuality: 0.92, showSafeArea: false },
-  seed: 12345
+  seed: 12345,
+  layoutOverrides: { all: {}, screens: {} }   // manual edits (architecture 17.6)
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -305,21 +340,30 @@ const circleBox = (cx, cy, r) => ({ x: cx - r, y: cy - r, w: r * 2, h: r * 2 });
    ========================================================================= */
 /* el(id, box, draw, opts): opts.editable (default true), opts.resizable (default true), opts.parent, opts.essential (default true) */
 function el(id, box, draw, opts = {}) {
-  return { id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, auto: { x: box.x, y: box.y, w: box.w, h: box.h }, draw, editable: opts.editable !== false, resizable: opts.resizable !== false, parent: opts.parent || null, essential: opts.essential !== false };
+  return { id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, auto: { x: box.x, y: box.y, w: box.w, h: box.h }, draw, editable: opts.editable !== false, resizable: opts.resizable !== false, parent: opts.parent || null, essential: opts.essential !== false, fields: opts.fields || [] };
 }
 
 function baseElements(state = {}) {
   const L = computeLayout(), out = [];
-  if (L.backdrop) out.push(el("backdrop", L.backdrop, drawBackdrop, { essential: false }));
+  if (L.backdrop) out.push(el("backdrop", L.backdrop, drawBackdrop, { essential: false, fields: [{ label: "Label", path: "featureBackdrop.label" }] }));
   if (L.jackpot) out.push(el("jackpot", L.jackpot, drawJackpots));
   out.push(el("grid", L.frame, drawGrid));
   if (L.tube) out.push(el("tube", L.tube, drawTube));
   if (L.mascot) out.push(el("mascot", L.mascot, drawMascot));
-  for (const it of layoutLeft(state, L.leftPanel)) out.push(el(it.id, it.box, (ctx, b) => drawLeftItem(ctx, b, it)));
-  out.push(el("logo", L.logo, (ctx, b) => drawLogo(ctx, b, !!L.logo.banner)));
+  for (const it of layoutLeft(state, L.leftPanel)) out.push(el(it.id, it.box, (ctx, b) => drawLeftItem(ctx, b, it), { fields: leftFields(it) }));
+  out.push(el("logo", L.logo, (ctx, b) => drawLogo(ctx, b, !!L.logo.banner), { fields: [{ label: "Game name", path: "gameName" }] }));
   if (L.lobbyClose) out.push(el("lobbyClose", L.lobbyClose, drawTopRight, { resizable: false }));
   out.push(el("ribbon", RIBBON, ctx => drawRibbon(ctx, state.ribbon || {}), { editable: false }));
   return out;
+}
+
+/* Existing form text fields that belong to an element (architecture 17.4). */
+function fgFields(f, extra = []) { const i = cfg.freeGames.indexOf(f); return i < 0 ? [] : [{ label: "Feature name", path: `freeGames.${i}.name` }, ...extra.map(e => ({ ...e, path: `freeGames.${i}.${e.key}` }))]; }
+function leftFields(it) {
+  if (it.type === "buy" || it.type === "rebuy") return fgFields(it.f, [{ label: "Price × bet", key: "priceMultiplier", type: "number" }]);
+  if (it.type === "bet") { const i = cfg.betGroups.indexOf(it.g); return [{ label: "Group", path: `betGroups.${i}.name`, options: ["Special Bets", "Ante Bets", "Super Bets"] }]; }
+  if (it.type === "fgPanel") return fgFields(it.f, [{ label: "Spins", key: "spins", type: "number" }]);
+  return [];
 }
 
 /* Option cards popup (Buy Feature, bet groups): 1 row up to 4 cards, 2 rows above 4. */
@@ -334,7 +378,7 @@ function cardsModalElements(title, entries, betLabel) {
   entries.forEach((e, i) => {
     const r = Math.floor(i / perRow), c = i % perRow, inRow = Math.min(perRow, n - r * perRow);
     const rowW = inRow * cw + (inRow - 1) * gap, x0 = m.x + (m.w - rowW) / 2;
-    out.push(el("modal.card." + i, { x: x0 + c * (cw + gap), y: m.y + 110 + r * (ch + gap), w: cw, h: ch }, (ctx, b) => drawCard(ctx, b, e.title, e.value, e.desc, e.highlight), P));
+    out.push(el("modal.card." + i, { x: x0 + c * (cw + gap), y: m.y + 110 + r * (ch + gap), w: cw, h: ch }, (ctx, b) => drawCard(ctx, b, e.title, e.value, e.desc, e.highlight), { ...P, fields: e.fields || [] }));
   });
   out.push(el("modal.betControl", betControlBox(m.x + m.w / 2, m.y + m.h - 135), (ctx, b) => drawBetControl(ctx, b, betLabel, money(cfg.baseBet)), P));
   return out;
@@ -348,7 +392,7 @@ function confirmPopupElements(f) {
     el("modal.back", circleBox(m.x + 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, shade(theme().primary, -0.5), "←", 30), P),
     el("modal.close", circleBox(m.x + m.w - 50, m.y + 50, 30), (ctx, b) => drawRoundEl(ctx, b, G.panel, "✕", 28), P),
     el("modal.title", textBox(m.x + m.w / 2, m.y + 55, m.w - 200, 46), (ctx, b) => drawTextEl(ctx, b, "CONFIRM BUY", { size: 46, stroke: "rgba(0,0,0,.6)" }), P),
-    el("modal.card", { x: m.x + (m.w - 420) / 2, y: m.y + 115, w: 420, h: 250 }, (ctx, b) => drawCard(ctx, b, f.name, money(priceOf(f)), f.description, true), P),
+    el("modal.card", { x: m.x + (m.w - 420) / 2, y: m.y + 115, w: 420, h: 250 }, (ctx, b) => drawCard(ctx, b, f.name, money(priceOf(f)), f.description, true), { ...P, fields: fgFields(f, [{ label: "Description", key: "description" }]) }),
     el("modal.cancel", { x: m.x + m.w / 2 - 250, y: m.y + m.h - 130, w: 220, h: 80 }, (ctx, b) => drawButtonEl(ctx, b, G.panel, "CANCEL", 32), P),
     el("modal.yes", { x: m.x + m.w / 2 + 30, y: m.y + m.h - 130, w: 220, h: 80 }, (ctx, b) => drawButtonEl(ctx, b, G.panelAlt, "YES", 36), P)
   ];
@@ -359,7 +403,7 @@ function confirmSideElements(f) {
   return [
     el("totalBet", { x: 905 - 192, y: RIBBON.y + 4, w: 384, h: 96 }, drawTotalBetControl),  // over the ribbon message, undimmed
     el("plate", { x, y, w, h }, drawOctPlate),
-    el("plate.title", { x: x + 60, y: y + 50, w: w - 120, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, ("BUY " + f.name).toUpperCase(), { size: 92, minSize: 30, maxLines: 2, color: t.accent, stroke: shade(t.primary, -0.7) }), P),
+    el("plate.title", { x: x + 60, y: y + 50, w: w - 120, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, ("BUY " + f.name).toUpperCase(), { size: 92, minSize: 30, maxLines: 2, color: t.accent, stroke: shade(t.primary, -0.7) }), { ...P, fields: fgFields(f) }),
     el("plate.price", textBox(x + w / 2, y + 380, w - 120, 100), (ctx, b) => drawTextEl(ctx, b, money(priceOf(f)), { size: 100, stroke: "rgba(0,0,0,.6)" }), P),
     el("plate.cancel", { x: x + w / 2 - 190, y: y + h - 60, w: 160, h: 140 }, (ctx, b) => drawIconButtonEl(ctx, b, G.panel, "✕"), P),
     el("plate.confirm", { x: x + w / 2 + 30, y: y + h - 60, w: 160, h: 140 }, (ctx, b) => drawIconButtonEl(ctx, b, G.panelAlt, "✓"), P)
@@ -371,12 +415,12 @@ function introOutroElements(kind, f) {
   const body = { x: a.x + 160, y: a.y + 40, w: a.w - 320, h: a.h - 80 };
   out.push(el("overlay", body, (ctx, b) => drawOverlayPlate(ctx, b, kind === "intro" ? "FREE GAME INTRO" : "FREE GAME OUTRO")));
   if (kind === "intro") {
-    out.push(el("overlay.title", { x: a.x + 210, y: a.y + 110, w: a.w - 420, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, f.name.toUpperCase(), { size: 110, minSize: 40, maxLines: 2, stroke: null }), P));
-    out.push(el("overlay.line1", textBox(cx, a.y + 420, a.w - 420, 52), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${f.spins} FREE SPINS`, { size: 52 }), P));
-    if (f.introExtraLine) out.push(el("overlay.line2", textBox(cx, a.y + 500, a.w - 420, 40), (ctx, b) => drawTextEl(ctx, b, String(f.introExtraLine).toUpperCase(), { size: 40, color: G.textSub }), P));
+    out.push(el("overlay.title", { x: a.x + 210, y: a.y + 110, w: a.w - 420, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, f.name.toUpperCase(), { size: 110, minSize: 40, maxLines: 2, stroke: null }), { ...P, fields: fgFields(f) }));
+    out.push(el("overlay.line1", textBox(cx, a.y + 420, a.w - 420, 52), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${f.spins} FREE SPINS`, { size: 52 }), { ...P, fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) }));
+    if (f.introExtraLine) out.push(el("overlay.line2", textBox(cx, a.y + 500, a.w - 420, 40), (ctx, b) => drawTextEl(ctx, b, String(f.introExtraLine).toUpperCase(), { size: 40, color: G.textSub }), { ...P, fields: fgFields(f, [{ label: "Extra line", key: "introExtraLine" }]).slice(1) }));
   } else {
     out.push(el("overlay.title", textBox(cx, a.y + 230, a.w - 420, 110), (ctx, b) => drawTextEl(ctx, b, "CONGRATULATIONS", { size: 110, minSize: 40 }), P));
-    out.push(el("overlay.line1", textBox(cx, a.y + 400, a.w - 420, 60), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${money(+f.outroWin || 0)}`, { size: 60 }), P));
+    out.push(el("overlay.line1", textBox(cx, a.y + 400, a.w - 420, 60), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${money(+f.outroWin || 0)}`, { size: 60 }), { ...P, fields: fgFields(f, [{ label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }));
     out.push(el("overlay.line2", textBox(cx, a.y + 475, a.w - 420, 44), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 44, color: G.textSub }), P));
   }
   out.push(el("overlay.press", textBox(cx, a.y + a.h - 90, 600, 24), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 24, color: G.textSub, weight: "600", stroke: null }), P));
@@ -384,10 +428,10 @@ function introOutroElements(kind, f) {
 }
 
 function bigWinElements(tier) {
-  const a = overlayArea(), cx = a.x + a.w / 2;
+  const a = overlayArea(), cx = a.x + a.w / 2, ti = cfg.bigWins.indexOf(tier);
   return [
-    el("overlay.tierPlate", { x: a.x + 220, y: a.y + 150, w: a.w - 440, h: 260 }, (ctx, b) => drawLabelPlate(ctx, b, String(tier.name).toUpperCase(), { fill: G.panel, stroke: G.line, lw: 5, r: 40, size: 150, minSize: 40, pad: 40, dy: 2 })),
-    el("overlay.amountPlate", { x: cx - 380, y: a.y + 470, w: 760, h: 160 }, (ctx, b) => drawLabelPlate(ctx, b, money((+tier.multiplier || 0) * cfg.baseBet), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 110, minSize: 30, pad: 30, dy: 2 })),
+    el("overlay.tierPlate", { x: a.x + 220, y: a.y + 150, w: a.w - 440, h: 260 }, (ctx, b) => drawLabelPlate(ctx, b, String(tier.name).toUpperCase(), { fill: G.panel, stroke: G.line, lw: 5, r: 40, size: 150, minSize: 40, pad: 40, dy: 2 }), { fields: [{ label: "Tier name", path: `bigWins.${ti}.name` }] }),
+    el("overlay.amountPlate", { x: cx - 380, y: a.y + 470, w: 760, h: 160 }, (ctx, b) => drawLabelPlate(ctx, b, money((+tier.multiplier || 0) * cfg.baseBet), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 110, minSize: 30, pad: 30, dy: 2 }), { fields: [{ label: "Multiplier × bet", path: `bigWins.${ti}.multiplier`, type: "number" }] }),
     el("overlay.multiplier", textBox(cx, a.y + 680, 300, 30), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 30, color: G.textSub, weight: "600", stroke: null }))
   ];
 }
@@ -662,7 +706,7 @@ function screens() {
   };
   add("01", "base", null, "Base game", {});
   if (nb >= 3) {
-    add("02", "buy-feature-popup", null, "Buy Feature popup", {}, () => cardsModalElements("Buy Feature", buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description })), "BASE BET"));
+    add("02", "buy-feature-popup", null, "Buy Feature popup", {}, () => cardsModalElements("Buy Feature", buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description, fields: fgFields(f, [{ label: "Description", key: "description" }, { label: "Price × bet", key: "priceMultiplier", type: "number" }]) })), "BASE BET"));
     add("03", "confirm-buy", b[0].name, "Confirm Buy: " + b[0].name, {}, () => confirmPopupElements(b[0]));  // one image (Q6)
   } else {
     b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, { ribbon: { hideMessage: true } }, () => confirmSideElements(f)));
@@ -675,17 +719,62 @@ function screens() {
   });
   if (nb && rebuyTarget()) add("07", "rebuy", null, "Re-buy state", { rebuy: true });
   cfg.betGroups.forEach(g => add("08", "bet-popup", g.name, g.name + " popup", { ribbon: { message: "PLACE YOUR BETS!" } },
-    () => cardsModalElements(g.name, g.options.map(o => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description })), "BASE BET")));
+    () => { const gi = cfg.betGroups.indexOf(g); return cardsModalElements(g.name, g.options.map((o, oi) => ({ title: o.name, value: money((+o.betMultiplier || 0) * cfg.baseBet), desc: o.description,
+      fields: [{ label: "Option name", path: `betGroups.${gi}.options.${oi}.name` }, { label: "Description", path: `betGroups.${gi}.options.${oi}.description` }, { label: "Bet ×", path: `betGroups.${gi}.options.${oi}.betMultiplier`, type: "number" }] })), "BASE BET"); }));
   cfg.bigWins.slice(0, 5).forEach(t => add("09", "bigwin", t.name, t.name, {}, () => bigWinElements(t)));
   return list;
 }
 /* All elements of a screen, with final boxes: { base: [...], overlay: [...] } */
 function sceneOf(screen) {
   const base = baseElements(screen.base), overlay = screen.overlay ? screen.overlay() : [];
+  applyOverrides(screen, base, "base"); applyOverrides(screen, overlay, "overlay");
   checkSafeArea(base, screen.label); checkSafeArea(overlay, screen.label);
-  return { base, overlay };
+  checkOverlaps(base, screen.label); checkOverlaps(overlay, screen.label);
+  return { base, overlay, screen };
 }
-function drawElements(ctx, list) { ctx.save(); ctx.translate(SAFE_X, 0); for (const e of list) e.draw(ctx, e.box, e); ctx.restore(); }
+function drawElements(ctx, list) { ctx.save(); ctx.translate(SAFE_X, 0); for (const e of list) if (!e.hidden) e.draw(ctx, e.box, e); ctx.restore(); }
+
+/* ---------- manual edits: overrides (architecture 17) ---------- */
+const SAFE_BOX = { x: 0, y: 0, w: SAFE_W, h: H };
+/* "All screens" key: base elements by id; popup parts by screen type, e.g. "04:overlay.title" */
+const allKeyOf = (screen, e) => e.layer === "overlay" ? screen.nn + ":" + e.id : e.id;
+function limitBoxOf(e) { return e.id === "totalBet" ? RIBBON : SAFE_BOX; }
+function clampBox(b, R) {
+  const w = Math.max(10, Math.min(b.w, R.w)), h = Math.max(10, Math.min(b.h, R.h));
+  return { x: Math.max(R.x, Math.min(R.x + R.w - w, b.x)), y: Math.max(R.y, Math.min(R.y + R.h - h, b.y)), w, h };
+}
+function applyOverrides(screen, list, layer) {
+  const O = cfg.layoutOverrides || { all: {}, screens: {} }, scr = (O.screens || {})[screen.key] || {}, byId = {};
+  for (const e of list) {
+    e.layer = layer; e.allKey = allKeyOf(screen, e);
+    const oa = (O.all || {})[e.allKey], os = scr[e.id];
+    e.source = os ? "screen" : oa ? "all" : "auto";
+    const o = e.editable ? Object.assign({}, oa || {}, os || {}) : {};
+    const p = e.parent && byId[e.parent];
+    let b = { ...e.auto };
+    if (p) { b.x += p.box.x - p.auto.x; b.y += p.box.y - p.auto.y; }
+    const moved = ["x", "y", "w", "h"].some(k => typeof o[k] === "number");
+    if (typeof o.w === "number" && e.resizable) b.w = o.w;
+    if (typeof o.h === "number" && e.resizable) b.h = o.h;
+    if (typeof o.x === "number") b.x = p ? p.box.x + o.x : o.x;   // popup parts are stored relative to their popup
+    if (typeof o.y === "number") b.y = p ? p.box.y + o.y : o.y;
+    if (moved) b = clampBox(b, limitBoxOf(e));                    // an edit can never leave the safe area
+    e.box = b;
+    e.hidden = o.visible === false || !!(p && p.hidden);
+    byId[e.id] = e;
+  }
+}
+/* Overlap warnings for manually edited elements (architecture 17.7, Q8). */
+function checkOverlaps(list, label) {
+  const vis = list.filter(e => e.editable && e.essential && !e.hidden);
+  for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) {
+    const a = vis[i], b = vis[j];
+    if (a.source === "auto" && b.source === "auto") continue;          // automatic layout is checked by the rules
+    if (a.parent === b.id || b.parent === a.id) continue;              // a part sits on its popup
+    const A = a.box, B = b.box;
+    if (A.x < B.x + B.w && B.x < A.x + A.w && A.y < B.y + B.h && B.y < A.y + A.h) warnings.add(`"${a.id}" overlaps "${b.id}" on ${label}.`);
+  }
+}
 function drawScreen(ctx, screen) {
   const sc = sceneOf(screen);
   drawBackground(ctx);
@@ -696,16 +785,17 @@ function drawScreen(ctx, screen) {
 /* Base scene on its own (used by checks). */
 function drawBase(ctx, state = {}) { const els = baseElements(state); drawBackground(ctx); drawElements(ctx, els); return els; }
 
-function render(canvas, screen, overlay) {
+function render(canvas, screen, overlay) {  // returns the scene (elements with final boxes)
   const ctx = canvas.getContext("2d");
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
-  screen.draw(ctx);
+  const sc = drawScreen(ctx, screen);
   if (overlay) {
     ctx.save(); ctx.setLineDash([18, 12]); ctx.lineWidth = 4; ctx.strokeStyle = "#00e5ff"; ctx.strokeRect(SAFE_X + 2, 2, SAFE_W - 4, H - 4);
     ctx.setLineDash([]); ctx.fillStyle = "rgba(0,229,255,.08)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
     text(ctx, "SAFE AREA 1777 × 999", SAFE_X + 14, 24, { size: 20, align: "left", color: "#00e5ff", weight: "700" });
     ctx.restore();
   }
+  return sc;
 }
 
 /* ---------- export ---------- */
@@ -760,7 +850,7 @@ function field(label, path, type = "text", opts = {}) {
   let el;
   if (type === "select") { el = document.createElement("select"); opts.options.forEach(o => { const op = document.createElement("option"); op.value = o; op.textContent = o; el.appendChild(op); }); el.value = getPath(cfg, path); }
   else { el = document.createElement("input"); el.type = type; if (type === "checkbox") el.checked = !!getPath(cfg, path); else el.value = opts.fmt ? opts.fmt(getPath(cfg, path)) : getPath(cfg, path); if (opts.step) el.step = opts.step; }
-  el.addEventListener("change", () => { normalise(cfg); onChange(true); });
+  el.addEventListener("change", () => { normalise(cfg); checkpoint(); onChange(true); });
   el.addEventListener("input", () => {
     let v = type === "checkbox" ? el.checked : type === "number" ? parseFloat(el.value) : el.value;
     if (type === "number" && isNaN(v)) return;
@@ -906,25 +996,35 @@ function normalise(c) {
   c.multiplierTube.values = (c.multiplierTube.values || []).slice(0, 5);
   c.winSummary.rows = (c.winSummary.rows || []).slice(0, 3);
   if (!["top-center", "top-left", "top-right", "right-side"].includes(c.logo.position)) c.logo.position = "top-center";
+  const O = c.layoutOverrides && typeof c.layoutOverrides === "object" ? c.layoutOverrides : {};
+  c.layoutOverrides = { all: O.all && typeof O.all === "object" ? O.all : {}, screens: O.screens && typeof O.screens === "object" ? O.screens : {} };
   return c;
 }
 function loadConfig(obj) { cfg = normalise(deepMerge(DEFAULT_CONFIG, obj)); onChange(true); }
 let raf = 0;
 function onChange(rebuildForm) {
-  if (rebuildForm) buildForm();
+  if (rebuildForm) { buildForm(); checkpoint(); }
   else { const ta = $("#json"); if (ta && document.activeElement !== ta) ta.value = JSON.stringify(cfg, null, 2); }
   cancelAnimationFrame(raf); raf = requestAnimationFrame(refresh);
 }
+let sweepTimer = 0;
 function refresh() {
   const list = screens();
   if (!list.find(s => s.id === currentScreen)) currentScreen = list[0].id;
   const tabs = $("#tabs"); tabs.innerHTML = "";
-  list.forEach(s => { const b = btn(s.label, () => { currentScreen = s.id; refresh(); }); if (s.id === currentScreen) b.className = "active"; tabs.appendChild(b); });
+  list.forEach(s => { const b = btn(s.label, () => { currentScreen = s.id; selectedId = null; refresh(); }); if (s.id === currentScreen) b.className = "active"; tabs.appendChild(b); });
+  renderStage();
+  // the full check over every screen is debounced so editing stays responsive
+  clearTimeout(sweepTimer); sweepTimer = setTimeout(sweep, 150);
+}
+function sweep() {
+  const list = screens();
   warnings = new Set(); errors = new Set();
   // collect warnings across all screens so problems on any screen are visible
-  const scratch = document.createElement("canvas"); scratch.width = W; scratch.height = H;
-  list.forEach(s => render(scratch, s, false));
-  render(stage, list.find(s => s.id === currentScreen), $("#ovPreview").checked);
+  if (!sweep.canvas) { sweep.canvas = document.createElement("canvas"); sweep.canvas.width = W; sweep.canvas.height = H; }
+  list.forEach(s => render(sweep.canvas, s, false));
+  checkStaleOverrides(list);
+  renderStage();
   const esc = w => w.replace(/</g, "&lt;");
   $("#warnings").innerHTML = [...errors].map(e => `<div class="err">${esc(e)}</div>`).join("") + [...warnings].map(w => `<div>${esc(w)}</div>`).join("");
   $("#btnDownload").disabled = $("#btnZip").disabled = errors.size > 0;
@@ -936,14 +1036,236 @@ $("#btnDownload").onclick = async () => { const s = screens().find(s => s.id ===
 $("#btnZip").onclick = downloadAll;
 
 // expose for automated checks
+/* =========================================================================
+   EDITOR: selection, drag and drop, snapping, inspector, undo (architecture 17)
+   ========================================================================= */
+let currentScene = null;        // scene shown in the preview (elements with final boxes)
+let selectedId = null;          // selected element id on the current screen
+let drag = null;                // active drag state
+let guides = [];                // snap guide lines shown while dragging
+const SNAP = 8, HANDLE = 12;
+/* undo / redo: whole config snapshots, one step per drag or committed change, 50 steps (Q7) */
+let undoStack = [], redoStack = [], lastCommitted = null;
+function checkpoint() {
+  const now = JSON.stringify(cfg);
+  if (lastCommitted !== null && now !== lastCommitted) { undoStack.push(lastCommitted); if (undoStack.length > 50) undoStack.shift(); redoStack = []; }
+  lastCommitted = now; updateUndoButtons();
+}
+function restore(json) { lastCommitted = json; cfg = JSON.parse(json); buildForm(); refresh(); updateUndoButtons(); }
+function undo() { if (!undoStack.length) return; redoStack.push(lastCommitted); restore(undoStack.pop()); }
+function redo() { if (!redoStack.length) return; undoStack.push(lastCommitted); restore(redoStack.pop()); }
+function updateUndoButtons() { const u = $("#btnUndo"), r = $("#btnRedo"); if (u) { u.disabled = !undoStack.length; r.disabled = !redoStack.length; } }
+
+const allEls = () => currentScene ? [...currentScene.base, ...currentScene.overlay] : [];
+const findEl = id => allEls().find(e => e.id === id);
+const screenKey = () => currentScene && currentScene.screen.key;
+function scope() { return document.querySelector('input[name=scope]:checked').value; }
+
+/* Write an element's new box (safe coords) or visibility into the chosen layer. */
+function writeOverride(e, patch) {
+  const O = cfg.layoutOverrides, sk = screenKey();
+  O.all = O.all || {}; O.screens = O.screens || {};
+  const p = e.parent && findEl(e.parent);
+  const rel = { ...patch };
+  if (p && "x" in rel) rel.x -= p.box.x;
+  if (p && "y" in rel) rel.y -= p.box.y;
+  if (scope() === "screen") {
+    O.screens[sk] = O.screens[sk] || {};
+    O.screens[sk][e.id] = { ...(O.screens[sk][e.id] || {}), ...rel };
+  } else {
+    if (O.screens[sk] && O.screens[sk][e.id]) { delete O.screens[sk][e.id]; if (!Object.keys(O.screens[sk]).length) delete O.screens[sk]; }
+    O.all[e.allKey] = { ...(O.all[e.allKey] || {}), ...rel };
+  }
+}
+function resetElement(e) {
+  const O = cfg.layoutOverrides, sk = screenKey();
+  if (scope() === "screen" || e.source === "screen") { if (O.screens[sk]) { delete O.screens[sk][e.id]; if (!Object.keys(O.screens[sk]).length) delete O.screens[sk]; } }
+  else delete O.all[e.allKey];
+}
+
+/* preview coordinates */
+function toSafe(ev) { const r = (drag && drag.rect) || stage.getBoundingClientRect(), k = W / r.width; return { x: (ev.clientX - r.left) * k - SAFE_X, y: (ev.clientY - r.top) * k, k }; }
+const inBox = (p, b, pad = 0) => p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad;
+function handlesOf(b) {
+  const xs = [b.x, b.x + b.w / 2, b.x + b.w], ys = [b.y, b.y + b.h / 2, b.y + b.h], names = [["nw", "n", "ne"], ["w", "", "e"], ["sw", "s", "se"]], out = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (names[r][c]) out.push({ name: names[r][c], x: xs[c], y: ys[r] });
+  return out;
+}
+function hitTest(p) {
+  // topmost first: popup parts, popup, then the base scene
+  const order = [...(currentScene ? currentScene.overlay : []).slice().reverse(), ...(currentScene ? currentScene.base : []).slice().reverse()];
+  return order.find(e => e.editable && !e.hidden && inBox(p, e.box)) || null;
+}
+
+/* snapping: safe area edges and centre lines, and edges / centres of other elements (Q4) */
+function snapLines(self) {
+  const xs = [0, SAFE_W / 2, SAFE_W], ys = [0, H / 2, H];
+  for (const e of allEls()) {
+    if (e === self || e.hidden || !e.essential || e.parent === self.id || e.id === "ribbon") continue;
+    if (e.layer !== self.layer) continue;
+    xs.push(e.box.x, e.box.x + e.box.w / 2, e.box.x + e.box.w); ys.push(e.box.y, e.box.y + e.box.h / 2, e.box.y + e.box.h);
+  }
+  return { xs, ys };
+}
+function snap1(vals, lines) {  // best offset to move any of vals onto a line
+  let best = null;
+  for (const v of vals) for (const l of lines) { const d = l - v; if (Math.abs(d) <= SNAP && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, l }; }
+  return best;
+}
+
+function drawSelection() {
+  const e = selectedId && findEl(selectedId);
+  const ctx = stage.getContext("2d"), r = stage.getBoundingClientRect(), k = W / Math.max(1, r.width);
+  ctx.save(); ctx.translate(SAFE_X, 0);
+  ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 1.5 * k; ctx.setLineDash([6 * k, 4 * k]);
+  for (const g of guides) { ctx.beginPath(); if (g.x !== undefined) { ctx.moveTo(g.x, 0); ctx.lineTo(g.x, H); } else { ctx.moveTo(-SAFE_X, g.y); ctx.lineTo(SAFE_W + SAFE_X, g.y); } ctx.stroke(); }
+  ctx.setLineDash([]);
+  if (e) {
+    const b = e.box;
+    ctx.strokeStyle = e.hidden ? "#ff9f43" : "#00e5ff"; ctx.lineWidth = 2.5 * k; ctx.strokeRect(b.x, b.y, b.w, b.h);
+    if (e.resizable && !e.hidden) for (const h of handlesOf(b)) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#007a8a"; ctx.lineWidth = 1.5 * k; ctx.fillRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); ctx.strokeRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); }
+  }
+  ctx.restore();
+}
+function renderStage() {
+  const s = screens().find(s => s.id === currentScreen);
+  if (!s) return;
+  currentScene = render(stage, s, $("#ovPreview").checked);
+  if (selectedId && !findEl(selectedId)) selectedId = null;
+  drawSelection(); updateInspector();
+}
+
+stage.addEventListener("pointerdown", ev => {
+  const p = toSafe(ev), sel = selectedId && findEl(selectedId);
+  let handle = null;
+  if (sel && sel.resizable && !sel.hidden) handle = handlesOf(sel.box).find(h => Math.abs(p.x - h.x) <= HANDLE * p.k && Math.abs(p.y - h.y) <= HANDLE * p.k);
+  const target = handle ? sel : hitTest(p);
+  selectedId = target ? target.id : null;
+  syncScope(target);
+  if (target) { drag = { id: target.id, handle: handle ? handle.name : null, start: p, box0: { ...target.box }, moved: false, rect: stage.getBoundingClientRect() }; stage.setPointerCapture(ev.pointerId); }
+  renderStage();
+});
+stage.addEventListener("pointermove", ev => {
+  const p = toSafe(ev);
+  if (!drag) {
+    const sel = selectedId && findEl(selectedId);
+    const onHandle = sel && sel.resizable && !sel.hidden && handlesOf(sel.box).find(h => Math.abs(p.x - h.x) <= HANDLE * p.k && Math.abs(p.y - h.y) <= HANDLE * p.k);
+    stage.style.cursor = onHandle ? (["n", "s"].includes(onHandle.name) ? "ns-resize" : ["e", "w"].includes(onHandle.name) ? "ew-resize" : ["nw", "se"].includes(onHandle.name) ? "nwse-resize" : "nesw-resize") : hitTest(p) ? "move" : "default";
+    return;
+  }
+  const e = findEl(drag.id); if (!e) return;
+  let dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 2 * p.k) return;
+  drag.moved = true;
+  const b0 = drag.box0; let b;
+  guides = [];
+  const L = ev.altKey ? null : snapLines(e);
+  if (!drag.handle) {
+    b = { x: b0.x + dx, y: b0.y + dy, w: b0.w, h: b0.h };
+    if (L) {
+      const sx = snap1([b.x, b.x + b.w / 2, b.x + b.w], L.xs), sy = snap1([b.y, b.y + b.h / 2, b.y + b.h], L.ys);
+      if (sx) { b.x += sx.d; guides.push({ x: sx.l }); }
+      if (sy) { b.y += sy.d; guides.push({ y: sy.l }); }
+    }
+  } else {
+    const h = drag.handle; let x1 = b0.x, y1 = b0.y, x2 = b0.x + b0.w, y2 = b0.y + b0.h;
+    if (h.includes("w")) x1 += dx; if (h.includes("e")) x2 += dx; if (h.includes("n")) y1 += dy; if (h.includes("s")) y2 += dy;
+    if (L) {
+      if (h.includes("w")) { const s1 = snap1([x1], L.xs); if (s1) { x1 += s1.d; guides.push({ x: s1.l }); } }
+      if (h.includes("e")) { const s1 = snap1([x2], L.xs); if (s1) { x2 += s1.d; guides.push({ x: s1.l }); } }
+      if (h.includes("n")) { const s1 = snap1([y1], L.ys); if (s1) { y1 += s1.d; guides.push({ y: s1.l }); } }
+      if (h.includes("s")) { const s1 = snap1([y2], L.ys); if (s1) { y2 += s1.d; guides.push({ y: s1.l }); } }
+    }
+    b = { x: Math.min(x1, x2 - 10), y: Math.min(y1, y2 - 10), w: Math.max(10, x2 - x1), h: Math.max(10, y2 - y1) };
+    if (ev.shiftKey && h.length === 2) {  // keep aspect ratio on corner handles
+      const ratio = b0.w / b0.h;
+      if (b.w / b.h > ratio) b.w = b.h * ratio; else b.h = b.w / ratio;
+      if (h.includes("w")) b.x = x2 - b.w;
+      if (h.includes("n")) b.y = y2 - b.h;
+    }
+  }
+  b = clampBox(b, limitBoxOf(e));
+  const patch = drag.handle ? { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) } : { x: Math.round(b.x), y: Math.round(b.y) };
+  writeOverride(e, patch);
+  renderStage();
+});
+function endDrag() { if (!drag) return; const moved = drag.moved; drag = null; guides = []; if (moved) { checkpoint(); onChange(false); } else renderStage(); }
+stage.addEventListener("pointerup", endDrag);
+stage.addEventListener("pointercancel", endDrag);
+document.addEventListener("keydown", ev => {
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" && !typing) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y" && !typing) { ev.preventDefault(); redo(); return; }
+  if (typing || !selectedId) return;
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+  if (!d) { if (ev.key === "Escape") { selectedId = null; renderStage(); } return; }
+  ev.preventDefault();
+  const e = findEl(selectedId); if (!e || !e.editable) return;
+  const step = ev.shiftKey ? 10 : 1, b = clampBox({ ...e.box, x: e.box.x + d[0] * step, y: e.box.y + d[1] * step }, limitBoxOf(e));
+  writeOverride(e, { x: Math.round(b.x), y: Math.round(b.y) }); renderStage(); checkpoint(); onChange(false);  // render now so fast repeats build on each other
+});
+
+/* inspector */
+function updateInspector() {
+  const ins = $("#inspector"); if (!ins) return;
+  const sel = $("#insEl"), els = allEls().filter(e => e.editable);
+  const opts = ['<option value="">(select an element)</option>'].concat(els.map(e => `<option value="${e.id}">${e.layer === "overlay" ? "Popup: " : ""}${e.id}${e.hidden ? " (hidden)" : ""}</option>`)).join("");
+  if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+  sel.value = selectedId || "";
+  const e = selectedId && findEl(selectedId);
+  ins.classList.toggle("none", !e);
+  const src = !e ? "" : e.source === "auto" ? "Automatic position" : e.source === "all" ? "Edited for all screens" : "Edited for this screen only";
+  $("#insSource").textContent = src;
+  const fields = { insX: "x", insY: "y", insW: "w", insH: "h" };
+  for (const [id, k] of Object.entries(fields)) { const inp = $("#" + id); if (document.activeElement !== inp) inp.value = e ? Math.round(e.box[k]) : ""; inp.disabled = !e || ((k === "w" || k === "h") && !e.resizable); }
+  $("#insVis").checked = e ? !e.hidden : false;
+  const F = $("#insFields"), key = e ? e.id + "|" + e.fields.map(f => f.path).join(",") : "";
+  if (F.dataset.key !== key) {
+    F.dataset.key = key; F.innerHTML = "";
+    if (e) for (const f of e.fields) F.appendChild(field(f.label, f.path, f.options ? "select" : f.type || "text", f.options ? { options: f.options } : {}));
+  }
+}
+function setBoxFromInspector() {
+  const e = selectedId && findEl(selectedId); if (!e) return;
+  const v = id => parseFloat($("#" + id).value);
+  const b = clampBox({ x: v("insX"), y: v("insY"), w: e.resizable ? v("insW") : e.box.w, h: e.resizable ? v("insH") : e.box.h }, limitBoxOf(e));
+  if ([b.x, b.y, b.w, b.h].some(isNaN)) return;
+  writeOverride(e, e.resizable ? { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) } : { x: Math.round(b.x), y: Math.round(b.y) });
+  checkpoint(); onChange(false);
+}
+["insX", "insY", "insW", "insH"].forEach(id => $("#" + id).addEventListener("change", setBoxFromInspector));
+$("#insVis").addEventListener("change", () => { const e = selectedId && findEl(selectedId); if (!e) return; writeOverride(e, { visible: $("#insVis").checked }); checkpoint(); onChange(false); });
+$("#insEl").addEventListener("change", () => { selectedId = $("#insEl").value || null; syncScope(selectedId && findEl(selectedId)); renderStage(); });
+/* show the layer an edited element comes from; an unedited element keeps the current choice */
+function syncScope(e) { if (e && e.source !== "auto") document.querySelector(`input[name=scope][value=${e.source === "screen" ? "screen" : "all"}]`).checked = true; }
+$("#insReset").addEventListener("click", () => { const e = selectedId && findEl(selectedId); if (!e) return; resetElement(e); checkpoint(); onChange(false); });
+$("#insResetAll").addEventListener("click", () => { if (!confirmResetAll()) return; cfg.layoutOverrides = { all: {}, screens: {} }; checkpoint(); onChange(false); });
+function confirmResetAll() { const b = $("#insResetAll"); if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "Reset all edits"; return true; } b.dataset.armed = "1"; b.textContent = "Click again to reset all"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Reset all edits"; }, 3000); return false; }
+$("#btnUndo").addEventListener("click", undo);
+$("#btnRedo").addEventListener("click", redo);
+
+/* Warn about saved edits for elements that no longer exist (architecture 17.7). */
+function checkStaleOverrides(list) {
+  const O = cfg.layoutOverrides || {}, seenAll = new Set();
+  for (const s of list) {
+    const sc = sceneOf(s);
+    for (const e of [...sc.base, ...sc.overlay]) seenAll.add(e.allKey);
+    const so = (O.screens || {})[s.key];
+    if (so) for (const id of Object.keys(so)) if (![...sc.base, ...sc.overlay].some(e => e.id === id)) warnings.add(`Saved edit for "${id}" on ${s.label} is ignored: that element no longer exists.`);
+  }
+  for (const k of Object.keys(O.all || {})) if (!seenAll.has(k)) warnings.add(`Saved edit for "${k}" is ignored: that element no longer exists.`);
+  for (const k of Object.keys(O.screens || {})) if (!list.some(s => s.key === k)) warnings.add(`Saved edits for screen "${k}" are ignored: that screen no longer exists.`);
+}
+
 /* Boxes of every element on a screen, for checks and the editor. */
 function sceneBoxes(key) {
   const s = screens().find(s => s.key === key); if (!s) return null;
   const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
-window.LayGenD = { screens, sceneBoxes, normalise, render, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
-buildForm(); refresh();
+window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
+buildForm(); refresh(); checkpoint();
 </script>
 </body>
 </html>

@@ -17,9 +17,16 @@ Grey wireframe mockups (shades of grey, grey gradient background, system fonts),
 
 Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked / 3+ popup), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md).
 
+## Editing by hand
+
+Click any element in the preview to select it, then drag to move or pull a handle to resize (Shift keeps the shape). Elements snap to the safe area and to each other; hold Alt to move freely. Arrow keys nudge 1 px (Shift: 10 px). The Edit panel under the preview shows X / Y / W / H, Visible, the element's text fields, "All screens" or "This screen only", Reset, and Undo / Redo (50 steps). Popups and overlays are editable too; the bottom ribbon is fixed. Edits are saved in the config JSON (`layoutOverrides`).
+
 ## Checks
 
-`node tests/render-check.js` renders every screen for six configs and checks size, determinism, the button limit and page errors (needs Playwright with Chromium).
+- `node tests/render-check.js`: renders every screen of the configs in `tests/configs/` and checks the acceptance criteria.
+- `node tests/editor-check.js`: drives the editor (drag, resize, snapping, scope, popups, visibility, undo / redo, saving).
+
+Both need Playwright with Chromium.
 
 ## Files
 
@@ -27,5 +34,5 @@ Rules enforced: safe area, fixed ribbon, buy feature rule (1 button / 2 stacked 
 - [implementation-plan.md](implementation-plan.md): phase-wise plan and status.
 - [problemstatement.md](problemstatement.md): full problem statement, layout rules, screens, inputs and acceptance criteria.
 - `index.html`: the whole tool (single file).
-- `tests/render-check.js`: automated render checks.
+- `tests/`: automated checks and test configs.
 - `references/`: layout reference screenshots (third-party games, layout reference only).
