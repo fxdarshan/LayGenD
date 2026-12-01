@@ -587,3 +587,60 @@ Screen keys are the screen's file name without the game slug and extension, so t
 | Q6 | What the inspector edits | Position, size, visibility, plus the existing form text |
 | Q7 | Undo / redo | Yes, 50 steps |
 | Q8 | Overlaps | Allowed, with a warning |
+
+---
+
+## 18. Phase 11: later features (proposed, awaiting Darshan's answers)
+
+Request (Darshan, 2026-12-01): "implement next phases". Phase 11 holds three features from PS 13. The references item is closed (the repository is private). Nothing here is built until the questions in 18.4 are answered; proposed defaults are in *italics*.
+
+Proposed order: 11.1 real art upload, 11.2 colour themes, 11.3 portrait / mobile layout. Each is built, checked and reported on its own.
+
+### 18.1 Real art upload (11.1)
+
+Idea: every placeholder element can take an uploaded image instead of its grey drawing. The layout, the boxes and the drag and drop editor stay the same; only the drawing inside the box changes.
+
+| Topic | Proposal |
+|---|---|
+| Slots | *Background (full 2500 x 999), logo, mascot, each symbol (H1 to H4, L1 to L6, WILD, SCATTER, BONUS), grid frame, left panel button backgrounds, popup backgrounds* (Q1) |
+| Fit in the box | *Contain (whole image visible, centred) by default; per image choice of contain, cover or stretch* (Q2) |
+| Formats | PNG, JPG, WEBP, SVG (transparent PNG recommended for logo, mascot, symbols) |
+| Text on top | *Buttons and popups keep their text labels on top of the uploaded image; logo and mascot images replace the label* (Q3) |
+| Saving | *Images are embedded in the config JSON (as data), so one file holds the whole mockup and re-imports exactly. Large images make the file large* (Q4) |
+| Team link | *Each viewer uploads into their own copy; uploads are not shared between viewers* (Q4) |
+| Reset | Remove an image to return to the grey placeholder |
+
+### 18.2 Colour themes (11.2)
+
+Idea: grey wireframe stays the default. A theme recolours the same placeholders.
+
+| Topic | Proposal |
+|---|---|
+| Presets | *The 5 presets from the problem statement: dark-gothic, candy, ancient-gold, egypt, ocean, plus "grey wireframe" and "custom"* (Q5) |
+| Colours per theme | *Background top and bottom, frame, panel, button, accent (prices, highlights), text; I propose swatches for you to approve before building* (Q6) |
+| Custom | Colour pickers for each of the colours above |
+
+### 18.3 Portrait / mobile layout (11.3)
+
+Idea: a second canvas orientation with its own zones; same config, same screens, same editor.
+
+| Topic | Proposal |
+|---|---|
+| Canvas and safe area | *Needs your numbers* (Q7) |
+| Zone layout (logo, grid, side buttons, mascot, ribbon) | *Needs reference images* (Q8) |
+| Screens | *All the same screens as landscape* (Q9) |
+| Output | *Choose landscape, portrait or both in Export; file names get `_portrait`* (Q9) |
+
+### 18.4 Questions for Darshan
+
+| # | Question | Proposed default |
+|---|---|---|
+| Q1 | Which elements should accept an uploaded image? | Background, logo, mascot, every symbol, grid frame, left buttons, popup backgrounds |
+| Q2 | How should an image fit its box? | Contain by default, with contain / cover / stretch per image |
+| Q3 | Buttons and popups with art: keep the text labels on top? | Yes for buttons and popups; no for logo and mascot |
+| Q4 | Save images inside the config JSON (one portable file), and keep uploads per viewer on the team link? | Yes and yes |
+| Q5 | Colour themes: the 5 presets plus grey and custom? | Yes |
+| Q6 | Do you have colours for the presets, or should I propose swatches for approval? | I propose swatches |
+| Q7 | Portrait canvas size and safe area? | Needs your numbers |
+| Q8 | Portrait layout: can you send reference screenshots of portrait slot games you like? | Needed |
+| Q9 | Portrait screens and export: same screens, choose landscape / portrait / both? | Yes |

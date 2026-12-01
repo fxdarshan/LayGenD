@@ -26,7 +26,7 @@ Status key: **Done** = built and checked. **Partly done** = built, with listed g
 | 8 | Code structure clean-up to match ARCH section 4 | Done | 7 |
 | 9 | Manual editing and drag and drop (ARCH 17) | Done | 8 |
 | 10 | Shareable link, cross-browser check, merge | Partly done (needs Darshan) | 9 |
-| 11 | Later (not v1) | Not planned | 10 |
+| 11 | Later features: real art, colour themes, portrait | Waiting on answers (ARCH 18) | 10 |
 
 ---
 
@@ -231,14 +231,18 @@ Hosting decision (Darshan, 2026-12-01): the repository is private and nobody els
 
 ---
 
-## Phase 11: Later (not v1)
+## Phase 11: Later features (Waiting on Darshan's answers)
 
-From PS 13 and ARCH; not planned until Darshan asks:
+Design and questions: ARCH 18. Built one item at a time, each reported and republished to the team link.
 
-- Upload real art (logo, mascot, symbols, background) to replace placeholders.
-- Portrait / mobile layout.
-- Colour themes (dropped for v1, ARCH 16 Q1).
-- Repository visibility and the third-party screenshots in `references/` (Darshan's decision, untouched).
+| Item | Status | Waiting on |
+|---|---|---|
+| Repository visibility / references | Done (repository private, ARCH 14) | none |
+| 11.1 Real art upload (images replace placeholders in any slot) | Not started | Q1 to Q4 |
+| 11.2 Colour themes (presets + custom; grey stays default) | Not started | Q5, Q6 (swatch approval) |
+| 11.3 Portrait / mobile layout | Not started | Q7 canvas numbers, Q8 reference images, Q9 |
+
+Each item is done when its feature works in the tool and the team link, `tests/render-check.js` and `tests/editor-check.js` still pass, grey wireframe images without uploads or themes stay pixel identical, and new checks cover the feature.
 
 ---
 
