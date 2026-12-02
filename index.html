@@ -74,7 +74,7 @@
   #inspector select { width:auto; }
   #inspector.none #insBox, #inspector.none #insFields, #inspector.none #insScope { opacity:.4; pointer-events:none; }
   #stage { cursor:default; touch-action:none; }
-  #stage { width:100%; background:#000; display:block; }
+  #stage { width:100%; background:#000; display:block; margin:0 auto; }
   #problems { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
   #problems > summary { cursor:pointer; padding:7px 10px; font-weight:600; list-style:none; }
   #problems > summary::-webkit-details-marker { display:none; }
@@ -116,7 +116,7 @@
 <body>
 <header>
   <h1><span class="logo" aria-hidden="true"></span>LayGenD</h1>
-  <span class="sub">Slot mockup generator · 2500 × 999 · safe area 1777 × 999</span>
+  <span class="sub" id="subTitle">Slot mockup generator · 2500 × 999 · safe area 1777 × 999</span>
   <span class="spacer"></span>
   <button id="btnProblems" class="ghost badge" title="Show warnings and errors"><span>Problems</span><span id="probCount" class="n ok">0</span></button>
   <button id="btnHelp" class="ghost" title="Keyboard shortcuts (?)">⌨ Shortcuts</button>
@@ -139,6 +139,9 @@
     <div id="tabs" aria-label="Screens"></div>
     <div class="toolbar">
       <b id="screenTitle"></b>
+      <span class="zoom" id="orient" title="Orientation: landscape 2500 × 999 or portrait 999 × 2500">
+        <button id="oLand" class="on">▭ Landscape</button><button id="oPort">▯ Portrait</button>
+      </span>
       <span class="spacer" style="flex:1"></span>
       <label><input type="checkbox" id="ovPreview" checked> Safe area overlay</label>
       <span class="zoom" title="Zoom (Ctrl + mouse wheel also zooms)">
@@ -179,6 +182,7 @@
     <label>Format <select id="expFormat"><option value="png">PNG</option><option value="jpg">JPG</option></select></label>
     <label>JPG quality <input type="number" id="expQuality" min="0.1" max="1" step="0.01"></label>
     <label><input type="checkbox" id="expSafe"> Show safe area outline</label>
+    <label title="Portrait files end in _portrait"><input type="checkbox" id="expBoth"> Landscape and portrait</label>
   </div>
   <div class="row" style="margin-top:8px"><button id="expAll" type="button">Select all</button><button id="expNone" type="button">Select none</button><span id="expCount" class="hint" style="align-self:center"></span></div>
   <div id="expList"></div>
@@ -210,12 +214,26 @@
 "use strict";
 /* =========================================================================
    LayGenD: static slot mockup generator. Everything runs client side.
-   Canvas 2500x999, safe area 1777x999 centred at x 361..2138.
+   Landscape canvas 2500x999, safe area 1777x999 at x 361..2138; portrait 999x2500, safe area 999x1777 at y 361..2138.
    ========================================================================= */
 
-const W = 2500, H = 999, SAFE_X = 361, SAFE_W = 1777;
+/* Canvas geometry for the current orientation (architecture 21). Landscape: 2500 x 999 with a
+   1777 x 999 safe area at x 361. Portrait: 999 x 2500 with a 999 x 1777 safe area at y 361.
+   Elements are laid out in safe area coordinates; drawing shifts them by SAFE_X, SAFE_Y. */
+let W = 2500, H = 999, SAFE_X = 361, SAFE_Y = 0, SAFE_W = 1777, SAFE_H = 999;
 const FONT = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';  // system fonts (architecture 3)
-const RIBBON = { x: 0, y: 879, w: 1777, h: 120 };
+const RIBBON = { x: 0, y: 879, w: 1777, h: 120 };   // the fixed bottom UI; in portrait the whole control block under the side buttons
+const SAFE_BOX = { x: 0, y: 0, w: SAFE_W, h: SAFE_H };
+let PORTRAIT = false;
+function setOrientation(o) {
+  PORTRAIT = o === "portrait";
+  if (PORTRAIT) { W = 999; H = 2500; SAFE_X = 0; SAFE_Y = 361; SAFE_W = 999; SAFE_H = 1777; Object.assign(RIBBON, { x: 0, y: 1300, w: 999, h: 477 }); }
+  else { W = 2500; H = 999; SAFE_X = 361; SAFE_Y = 0; SAFE_W = 1777; SAFE_H = 999; Object.assign(RIBBON, { x: 0, y: 879, w: 1777, h: 120 }); }
+  Object.assign(SAFE_BOX, { w: SAFE_W, h: SAFE_H });
+}
+/* Manual edits are kept per orientation: a landscape position means nothing in portrait. */
+function OV() { return PORTRAIT ? cfg.portraitOverrides : cfg.layoutOverrides; }
+function setOV(v) { if (PORTRAIT) cfg.portraitOverrides = v; else cfg.layoutOverrides = v; }
 
 const GAME_TYPES = ["standard", "multihold", "splitGrid"];
 /* Choices for the screen styles (architecture 20). The first one is the default. */
@@ -265,7 +283,9 @@ const DEFAULT_CONFIG = {
   startScreens: { splash: false, loading: false, tagline: "WIN UP TO 5,000x BET", volatility: 4, provider: "PROVIDER LOGO" },   // items 15 and 17   // editable popup titles (proposal item 5)
   export: { format: "png", jpgQuality: 0.92, showSafeArea: false },
   seed: 12345,
-  layoutOverrides: { all: {}, screens: {} }   // manual edits (architecture 17.6)
+  orientation: "landscape",   // landscape 2500 x 999 / portrait 999 x 2500 (architecture 21)
+  layoutOverrides: { all: {}, screens: {} },   // manual edits (architecture 17.6), landscape
+  portraitOverrides: { all: {}, screens: {} }  // manual edits in portrait
 };
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -391,6 +411,7 @@ function gridCells(frame) {
 
 /* Base scene zones (architecture 6.1 to 6.3). */
 function computeLayout() {
+  if (PORTRAIT) return computeLayoutPortrait();
   const L = {};
   const pos = cfg.logo.position;
   // top-left logo sits above the side buttons and pushes them down (ref43, ref54); layoutLeft shrinks gaps first
@@ -405,6 +426,32 @@ function computeLayout() {
   if (banner) { area.y = 140; area.h = 730; }
   // chests and banner slots are taller rows: keep them clear of a top-centre logo
   if (pos === "top-center" && !banner && ((cfg.jackpots.enabled && cfg.jackpots.style === "chests") || (cfg.bannerSlots.enabled && cfg.bannerSlots.labels.length))) { area.y = 130; area.h = 740; }
+  placeGrid(L, area);
+
+  // logo
+  if (pos === "top-center") L.logo = banner ? { x: L.frame.x, y: 8, w: L.frame.w, h: 124, banner: true } : { x: 588, y: 0, w: 600, h: 130 };
+  else if (pos === "top-left") L.logo = { x: 30, y: 6, w: 320, h: 190 };
+  else if (pos === "top-right") L.logo = { x: 1380, y: 0, w: 397, h: 130 };
+  else L.logo = { x: 1395, y: 200, w: 367, h: 300 };
+  if (cfg.ribbon.showLobbyAndClose) L.lobbyClose = { x: 1560, y: 19, w: 196, h: 52 };
+  return L;
+}
+/* Portrait (architecture 21, refs pref01 to pref42): logo band on top, the grid across the
+   full width, a row of side buttons under it, then the bottom UI block. */
+function computeLayoutPortrait() {
+  const L = {}, pos = cfg.logo.position;
+  if (pos === "top-left") L.logo = { x: 20, y: 16, w: 520, h: 180 };
+  else if (pos === "top-right") L.logo = { x: 459, y: 16, w: 520, h: 180 };
+  else L.logo = { x: 200, y: 16, w: 600, h: 180 };
+  // the mascot shares the top band with a side logo; a centred logo takes the band alone
+  L.mascot = cfg.mascot.enabled && (pos === "top-left" || pos === "top-right") ? { x: pos === "top-left" ? 600 : 40, y: 0, w: 360, h: 205 } : null;
+  L.leftPanel = { x: 20, y: 1090, w: 959, h: 195, row: true };
+  placeGrid(L, { x: 20, y: 210, w: 959, h: 860 });
+  if (cfg.ribbon.showLobbyAndClose) L.lobbyClose = { x: SAFE_W - 216, y: 19, w: 196, h: 52 };
+  return L;
+}
+/* Grid frame (plus jackpots, banner slots, tube, backdrop) inside the given area. */
+function placeGrid(L, area) {
   if (cfg.jackpots.enabled) { const jh = cfg.jackpots.style === "chests" ? 130 : 70; L.jackpot = { y: area.y, h: jh }; area.y += jh + 12; area.h -= jh + 12; }
   if (cfg.bannerSlots.enabled && cfg.bannerSlots.labels.length) { L.banners = { y: area.y, h: 64 }; area.y += 76; area.h -= 76; }
   if (cfg.multiplierTube.enabled) { area.w -= 130; }
@@ -427,16 +474,8 @@ function computeLayout() {
   if (cfg.multiplierTube.enabled) L.tube = { x: frame.x + frame.w + 16, y: frame.y, w: 110, h: frame.h };
   if (cfg.featureBackdrop.enabled) {
     const r = frame.w * 0.55, top = L.jackpot ? L.jackpot.y : frame.y;
-    L.backdrop = { x: frame.x + frame.w / 2 - r, y: top + r * 0.75 - r, w: r * 2, h: r };
+    L.backdrop = { x: frame.x + frame.w / 2 - r, y: Math.max(0, top + r * 0.75 - r), w: r * 2, h: r };
   }
-
-  // logo
-  if (pos === "top-center") L.logo = banner ? { x: frame.x, y: 8, w: frame.w, h: 124, banner: true } : { x: 588, y: 0, w: 600, h: 130 };
-  else if (pos === "top-left") L.logo = { x: 30, y: 6, w: 320, h: 190 };
-  else if (pos === "top-right") L.logo = { x: 1380, y: 0, w: 397, h: 130 };
-  else L.logo = { x: 1395, y: 200, w: 367, h: 300 };
-  if (cfg.ribbon.showLobbyAndClose) L.lobbyClose = { x: 1560, y: 19, w: 196, h: 52 };
-  return L;
 }
 
 /* Left panel content for a screen state (architecture 6.4). No positions. */
@@ -463,6 +502,7 @@ function leftItems(state) {
    36 px apart (architecture 6.4). When they do not fit above the ribbon the gap
    shrinks to 16 first, then everything scales down evenly, keeping the shape. */
 function layoutLeft(state, panel) {
+  if (panel.row) return layoutRow(state, panel);
   const items = leftItems(state), n = Math.max(0, items.length - 1);
   const sum = items.reduce((a, i) => a + i.h, 0), avail = RIBBON.y - 20 - panel.y;
   let gap = BTN.gap, k = 1;
@@ -480,13 +520,28 @@ function layoutLeft(state, panel) {
   return items;
 }
 
+/* Portrait: the side buttons sit in one row under the grid (pref05, pref15), equal widths up to 300. */
+function layoutRow(state, panel) {
+  const items = leftItems(state), n = items.length, gap = 16;
+  const bw = Math.min(300, n ? (panel.w - gap * (n - 1)) / n : 300), x0 = panel.x + (panel.w - (bw * n + gap * (n - 1))) / 2;
+  if (bw < BTN.w * 0.7) warnings.add(`Side buttons are ${Math.round(bw)} px wide to fit in one row.`);
+  items.forEach((it, i) => {
+    it.w0 = it.type === "summary" || it.type === "fgPanel" ? 260 : it.type === "meter" ? 230 : BTN.w;
+    if (it.type === "summary") it.h = panel.h;
+    it.box = { x: x0 + i * (bw + gap), y: panel.y, w: bw, h: panel.h };
+  });
+  return items;
+}
 /* Popup boxes (architecture 6.6). */
 function modalRect(w, h) {
   const x = (SAFE_W - w) / 2, y = Math.max(40, (RIBBON.y - h) / 2 + 10);
-  if (w > SAFE_W - 80 || y + h > H - 40) warnings.add("A popup is larger than the safe area margin allows.");
+  if (w > SAFE_W - 80 || y + h > SAFE_H - 40) warnings.add("A popup is larger than the safe area margin allows.");
   return { x, y, w, h };
 }
-function overlayArea() { return { x: 40, y: 40, w: SAFE_W - 80, h: RIBBON.y - 60 }; }
+function overlayArea() { return PORTRAIT ? { x: 30, y: 30, w: SAFE_W - 60, h: RIBBON.y - 50 } : { x: 40, y: 40, w: SAFE_W - 80, h: RIBBON.y - 60 }; }
+const msgCx = () => PORTRAIT ? SAFE_W / 2 : 905;   // centre of the ribbon message
+/* Top of a block of content blockH tall, centred in the overlay area in portrait (landscape keeps its top). */
+function blockTop(a, blockH) { return PORTRAIT ? a.y + Math.max(0, (a.h - blockH) / 2) : a.y; }
 /* A text element's box: centred on (cx, cy), maxW wide. */
 function textBox(cx, cy, maxW, size) { const h = Math.round(size * 1.3); return { x: cx - maxW / 2, y: cy - h / 2, w: maxW, h }; }
 const circleBox = (cx, cy, r) => ({ x: cx - r, y: cy - r, w: r * 2, h: r * 2 });
@@ -565,8 +620,8 @@ function leftFields(it) {
 
 /* Option cards popup (Buy Feature, bet groups): 1 row up to 4 cards, 2 rows above 4. */
 function cardsModalElements(title, entries, betLabel, titleField) {
-  const n = entries.length, perRow = n <= 4 ? n : Math.ceil(n / 2), rows = n <= 4 ? 1 : 2;
-  const cw = 300, ch = 200, gap = 22;
+  const n = entries.length, perRow = PORTRAIT ? 1 : n <= 4 ? n : Math.ceil(n / 2), rows = PORTRAIT ? n : n <= 4 ? 1 : 2;
+  const cw = PORTRAIT ? 760 : 300, ch = PORTRAIT ? 160 : 200, gap = PORTRAIT ? 16 : 22;   // portrait: one card per row (pref19, pref20)
   const m = modalRect(Math.max(760, perRow * cw + (perRow - 1) * gap + 80), 110 + rows * ch + (rows - 1) * gap + 170);
   const P = { parent: "modal" }, out = [];
   out.push(el("modal", m, drawModalPlate));
@@ -596,9 +651,9 @@ function confirmPopupElements(f) {
 }
 
 function confirmSideElements(f) {
-  const w = 760, h = 540, x = (SAFE_W - w) / 2, y = 90, P = { parent: "plate" }, t = theme();
+  const w = 760, h = 540, x = (SAFE_W - w) / 2, y = PORTRAIT ? 380 : 90, P = { parent: "plate" }, t = theme();
   return [
-    el("totalBet", { x: 905 - 192, y: RIBBON.y + 4, w: 384, h: 96 }, (ctx, b) => fitDraw(ctx, b, 384, 96, bb => drawTotalBetControl(ctx, bb))),  // over the ribbon message, undimmed
+    el("totalBet", { x: msgCx() - 192, y: RIBBON.y + 4, w: 384, h: 96 }, (ctx, b) => fitDraw(ctx, b, 384, 96, bb => drawTotalBetControl(ctx, bb))),  // over the ribbon message, undimmed
     el("plate", { x, y, w, h }, drawOctPlate),
     el("plate.title", { x: x + 60, y: y + 50, w: w - 120, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, ("BUY " + f.name).toUpperCase(), { size: 92, minSize: 30, maxLines: 2, color: t.accent, stroke: shade(t.primary, -0.7) }), { ...P, fields: fgFields(f) }),
     el("plate.price", textBox(x + w / 2, y + 380, w - 120, 100), (ctx, b) => drawTextEl(ctx, b, money(priceOf(f)), { size: 100, stroke: "rgba(0,0,0,.6)" }), P),
@@ -612,28 +667,29 @@ function introOutroElements(kind, f) {
   if (st === "plaque") return plaqueElements(kind, f);
   if (st === "amountPlate") return amountOutroElements(f);
   const a = overlayArea(), cx = a.x + a.w / 2, P = { parent: "overlay" }, out = [];
-  const body = { x: a.x + 160, y: a.y + 40, w: a.w - 320, h: a.h - 80 };
+  const body = PORTRAIT ? { x: a.x + 10, y: a.y + (a.h - 760) / 2, w: a.w - 20, h: 760 } : { x: a.x + 160, y: a.y + 40, w: a.w - 320, h: a.h - 80 };
+  const by = body.y, tw = body.w - 100;   // text runs 50 px inside the panel
   out.push(el("overlay", body, (ctx, b) => drawOverlayPlate(ctx, b, kind === "intro" ? "FREE GAME INTRO" : "FREE GAME OUTRO")));
   if (kind === "intro") {
-    out.push(el("overlay.title", { x: a.x + 210, y: a.y + 110, w: a.w - 420, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, f.name.toUpperCase(), { size: 110, minSize: 40, maxLines: 2, stroke: null }), { ...P, fields: fgFields(f) }));
-    out.push(el("overlay.line1", textBox(cx, a.y + 420, a.w - 420, 52), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${f.spins} FREE SPINS`, { size: 52 }), { ...P, fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) }));
-    if (f.introExtraLine) out.push(el("overlay.line2", textBox(cx, a.y + 500, a.w - 420, 40), (ctx, b) => drawTextEl(ctx, b, String(f.introExtraLine).toUpperCase(), { size: 40, color: G.textSub }), { ...P, fields: fgFields(f, [{ label: "Extra line", key: "introExtraLine" }]).slice(1) }));
+    out.push(el("overlay.title", { x: body.x + 50, y: by + 70, w: tw, h: 240 }, (ctx, b) => drawTextBlockEl(ctx, b, f.name.toUpperCase(), { size: 110, minSize: 40, maxLines: 2, stroke: null }), { ...P, fields: fgFields(f) }));
+    out.push(el("overlay.line1", textBox(cx, by + 380, tw, 52), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${f.spins} FREE SPINS`, { size: 52 }), { ...P, fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) }));
+    if (f.introExtraLine) out.push(el("overlay.line2", textBox(cx, by + 460, tw, 40), (ctx, b) => drawTextEl(ctx, b, String(f.introExtraLine).toUpperCase(), { size: 40, color: G.textSub }), { ...P, fields: fgFields(f, [{ label: "Extra line", key: "introExtraLine" }]).slice(1) }));
   } else {
-    out.push(el("overlay.title", textBox(cx, a.y + 230, a.w - 420, 110), (ctx, b) => drawTextEl(ctx, b, outroTitle(f, "CONGRATULATIONS"), { size: 110, minSize: 40 }), { ...P, fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }));
-    out.push(el("overlay.line1", textBox(cx, a.y + 400, a.w - 420, 60), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${money(+f.outroWin || 0)}`, { size: 60 }), { ...P, fields: fgFields(f, [{ label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }));
-    out.push(el("overlay.line2", textBox(cx, a.y + 475, a.w - 420, 44), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 44, color: G.textSub }), P));
+    out.push(el("overlay.title", textBox(cx, by + 190, tw, 110), (ctx, b) => drawTextEl(ctx, b, outroTitle(f, "CONGRATULATIONS"), { size: 110, minSize: 40 }), { ...P, fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }));
+    out.push(el("overlay.line1", textBox(cx, by + 360, tw, 60), (ctx, b) => drawTextEl(ctx, b, `YOU HAVE WON ${money(+f.outroWin || 0)}`, { size: 60 }), { ...P, fields: fgFields(f, [{ label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }));
+    out.push(el("overlay.line2", textBox(cx, by + 435, tw, 44), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 44, color: G.textSub }), P));
   }
-  out.push(el("overlay.press", textBox(cx, a.y + a.h - 90, 600, 24), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 24, color: G.textSub, weight: "600", stroke: null }), P));
+  out.push(el("overlay.press", textBox(cx, by + body.h - 50, Math.min(600, tw), 24), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 24, color: G.textSub, weight: "600", stroke: null }), P));
   return out;
 }
 const outroTitle = (f, fallback) => String((f.outroTitle || "").trim() || fallback).toUpperCase();
 const pressAnywhere = (cx, y) => el("overlay.press", textBox(cx, y, 600, 26), (ctx, b) => drawTextEl(ctx, b, "PRESS ANYWHERE TO CONTINUE", { size: 26, color: G.textSub, weight: "600", stroke: null }));
 /* Proposal item 4 (ref43 to ref62): CONGRATULATIONS! title over a framed plaque. */
 function plaqueElements(kind, f) {
-  const a = overlayArea(), cx = a.x + a.w / 2, pw = 940, ph = 400, px = cx - pw / 2, py = a.y + 230, P = { parent: "plaque" };
+  const a = overlayArea(), cx = a.x + a.w / 2, y0 = blockTop(a, 720), pw = Math.min(940, a.w - 40), ph = 400, px = cx - pw / 2, py = y0 + 230, P = { parent: "plaque" };
   const intro = kind === "intro";
   return [
-    el("overlay.title", textBox(cx, a.y + 120, a.w - 300, 120), (ctx, b) => drawTextEl(ctx, b, intro ? "CONGRATULATIONS!" : outroTitle(f, "CONGRATULATIONS!"), { size: 120, minSize: 30 }), intro ? {} : { fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }),
+    el("overlay.title", textBox(cx, y0 + 120, PORTRAIT ? a.w - 20 : a.w - 300, 120), (ctx, b) => drawTextEl(ctx, b, intro ? "CONGRATULATIONS!" : outroTitle(f, "CONGRATULATIONS!"), { size: 120, minSize: 30 }), intro ? {} : { fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }),
     el("plaque", { x: px, y: py, w: pw, h: ph }, drawPlaque),
     el("plaque.line1", textBox(cx, py + 85, pw - 160, 48), (ctx, b) => drawTextEl(ctx, b, "YOU HAVE WON", { size: 48, color: G.textSub }), P),
     el("plaque.value", textBox(cx, py + 200, pw - 160, 130), (ctx, b) => drawTextEl(ctx, b, intro ? String(f.spins) : money(+f.outroWin || 0), { size: 130, minSize: 20 }), { ...P, fields: fgFields(f, [intro ? { label: "Spins", key: "spins", type: "number" } : { label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }),
@@ -643,27 +699,35 @@ function plaqueElements(kind, f) {
 }
 /* Proposal item 14: bonus outro, a title and the total in a big amount plate. */
 function amountOutroElements(f) {
-  const a = overlayArea(), cx = a.x + a.w / 2;
+  const a = overlayArea(), cx = a.x + a.w / 2, y0 = blockTop(a, 760), pw = Math.min(880, a.w - 40);
   return [
-    el("overlay.title", textBox(cx, a.y + 170, a.w - 300, 120), (ctx, b) => drawTextEl(ctx, b, outroTitle(f, "TOTAL WIN"), { size: 120, minSize: 30 }), { fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }),
-    el("overlay.amountPlate", { x: cx - 440, y: a.y + 300, w: 880, h: 190 }, (ctx, b) => drawLabelPlate(ctx, b, money(+f.outroWin || 0), { fill: G.frameInner, stroke: G.frame, lw: 6, r: 40, size: 130, minSize: 24, pad: 40, dy: 2 }), { fields: fgFields(f, [{ label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }),
-    el("overlay.line1", textBox(cx, a.y + 560, a.w - 400, 48), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 48, color: G.textSub }), { fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) }),
-    pressAnywhere(cx, a.y + a.h - 70)
+    el("overlay.title", textBox(cx, y0 + 170, PORTRAIT ? a.w - 20 : a.w - 300, 120), (ctx, b) => drawTextEl(ctx, b, outroTitle(f, "TOTAL WIN"), { size: 120, minSize: 30 }), { fields: fgFields(f, [{ label: "Outro title", key: "outroTitle" }]).slice(1) }),
+    el("overlay.amountPlate", { x: cx - pw / 2, y: y0 + 300, w: pw, h: 190 }, (ctx, b) => drawLabelPlate(ctx, b, money(+f.outroWin || 0), { fill: G.frameInner, stroke: G.frame, lw: 6, r: 40, size: 130, minSize: 24, pad: 40, dy: 2 }), { fields: fgFields(f, [{ label: "Outro win", key: "outroWin", type: "number" }]).slice(1) }),
+    el("overlay.line1", textBox(cx, y0 + 560, Math.min(a.w - 40, a.w - 400 + (PORTRAIT ? 400 : 0)), 48), (ctx, b) => drawTextEl(ctx, b, `IN ${f.spins} FREE SPINS`, { size: 48, color: G.textSub }), { fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }]).slice(1) }),
+    pressAnywhere(cx, PORTRAIT ? y0 + 700 : a.y + a.h - 70)
   ];
 }
 /* Proposal item 17: loading screen. Logo, progress bar, provider placeholder. */
 function loadingElements() {
-  const cx = SAFE_W / 2, S = cfg.startScreens;
+  const cx = SAFE_W / 2, S = cfg.startScreens, y0 = (SAFE_H - 999) / 2, bw = Math.min(900, SAFE_W - 100), lw = Math.min(760, SAFE_W - 100);
   return [
-    el("load.logo", { x: cx - 380, y: 220, w: 760, h: 280 }, (ctx, b) => drawLogo(ctx, b, false), { fields: [{ label: "Game name", path: "gameName" }] }),
-    el("load.bar", { x: cx - 450, y: 600, w: 900, h: 46 }, drawProgressBar),
-    el("load.text", textBox(cx, 690, 400, 30), (ctx, b) => drawTextEl(ctx, b, "LOADING 65%", { size: 30, color: G.textSub, weight: "700", stroke: null })),
-    el("load.provider", { x: cx - 160, y: 850, w: 320, h: 90 }, (ctx, b) => drawLabelPlate(ctx, b, String(S.provider).toUpperCase(), { fill: G.frameInner, stroke: G.frame, lw: 3, r: 16, size: 30, minSize: 8, pad: 16, dy: 1 }), { fields: [{ label: "Provider", path: "startScreens.provider" }] })
+    el("load.logo", { x: cx - lw / 2, y: y0 + 220, w: lw, h: 280 }, (ctx, b) => drawLogo(ctx, b, false), { fields: [{ label: "Game name", path: "gameName" }] }),
+    el("load.bar", { x: cx - bw / 2, y: y0 + 600, w: bw, h: 46 }, drawProgressBar),
+    el("load.text", textBox(cx, y0 + 690, 400, 30), (ctx, b) => drawTextEl(ctx, b, "LOADING 65%", { size: 30, color: G.textSub, weight: "700", stroke: null })),
+    el("load.provider", { x: cx - 160, y: PORTRAIT ? SAFE_H - 200 : 850, w: 320, h: 90 }, (ctx, b) => drawLabelPlate(ctx, b, String(S.provider).toUpperCase(), { fill: G.frameInner, stroke: G.frame, lw: 3, r: 16, size: 30, minSize: 8, pad: 16, dy: 1 }), { fields: [{ label: "Provider", path: "startScreens.provider" }] })
   ];
 }
 /* Proposal item 15: splash screen. Mascot, logo, tagline, play button, volatility, don't show again. */
 function splashElements() {
   const S = cfg.startScreens;
+  if (PORTRAIT) return [   // stacked: logo, mascot, tagline, volatility, play, don't show
+    el("splash.logo", { x: 50, y: 60, w: 899, h: 300 }, (ctx, b) => drawLogo(ctx, b, false), { fields: [{ label: "Game name", path: "gameName" }] }),
+    el("splash.mascot", { x: 220, y: 400, w: 560, h: 640 }, drawMascot, { essential: false }),
+    el("splash.tagline", { x: 50, y: 1080, w: 899, h: 120 }, (ctx, b) => drawLabelPlate(ctx, b, String(S.tagline).toUpperCase(), { fill: G.panel, stroke: G.line, lw: 4, r: 30, size: 56, minSize: 10, pad: 30, dy: 1 }), { fields: [{ label: "Tagline", path: "startScreens.tagline" }] }),
+    el("splash.volatility", { x: 200, y: 1240, w: 600, h: 70 }, drawVolatility, { fields: [{ label: "Volatility (1-5)", path: "startScreens.volatility", type: "number" }] }),
+    el("splash.play", { x: 350, y: 1360, w: 300, h: 120 }, (ctx, b) => drawLabelPlate(ctx, b, "PLAY", { fill: G.symHigh, stroke: "#fff", lw: 6, r: 60, size: 64, minSize: 10, pad: 20, dy: 2 })),
+    el("splash.dontShow", { x: 300, y: 1540, w: 400, h: 44 }, drawDontShow)
+  ];
   return [
     el("splash.mascot", { x: 60, y: 120, w: 520, h: 760 }, drawMascot, { essential: false }),
     el("splash.logo", { x: 700, y: 70, w: 900, h: 300 }, (ctx, b) => drawLogo(ctx, b, false), { fields: [{ label: "Game name", path: "gameName" }] }),
@@ -693,7 +757,7 @@ function drawDontShow(ctx, b) {
 }
 /* Proposal item 13 (ref34 to ref42): a card that explains the feature, one line per rule. */
 function featureCardElements(f) {
-  const n = f.cardLines.length, m = modalRect(1100, 160 + n * 80 + 110), cx = m.x + m.w / 2, P = { parent: "modal" }, fi = cfg.freeGames.indexOf(f);
+  const n = f.cardLines.length, m = modalRect(Math.min(1100, SAFE_W - 80), 160 + n * 80 + 110), cx = m.x + m.w / 2, P = { parent: "modal" }, fi = cfg.freeGames.indexOf(f);
   const out = [el("modal", m, drawModalPlate),
     el("modal.title", textBox(cx, m.y + 75, m.w - 160, 70), (ctx, b) => drawTextEl(ctx, b, f.name.toUpperCase(), { size: 70, stroke: "rgba(0,0,0,.6)" }), { ...P, fields: fgFields(f) })];
   f.cardLines.forEach((line, i) => out.push(el("modal.line." + i, { x: m.x + 80, y: m.y + 160 + i * 80, w: m.w - 160, h: 64 }, (ctx, b) => drawBulletLine(ctx, b, line), { ...P, fields: [{ label: "Line " + (i + 1), path: `freeGames.${fi}.cardLines.${i}` }] })));
@@ -705,20 +769,21 @@ function bigWinElements(tier) {
   const a = overlayArea(), cx = a.x + a.w / 2, ti = cfg.bigWins.indexOf(tier), st = cfg.styles.bigWin;
   const nameF = { fields: [{ label: "Tier name", path: `bigWins.${ti}.name` }] }, amtF = { fields: [{ label: "Multiplier × bet", path: `bigWins.${ti}.multiplier` , type: "number" }] };
   const amount = () => money((+tier.multiplier || 0) * cfg.baseBet), name = () => String(tier.name).toUpperCase();
+  const y0 = blockTop(a, 720), side = PORTRAIT ? 20 : 220;   // portrait: the block sits mid-screen, plates span the width
   if (st === "fullscreen") return [   // proposal item 1: covers the whole game, ribbon included
-    el("overlay.title", textBox(cx, 190, SAFE_W - 200, 170), (ctx, b) => drawTextEl(ctx, b, name(), { size: 170, minSize: 30 }), nameF),
-    el("overlay.amountPlate", { x: cx - 460, y: 420, w: 920, h: 200 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 6, r: 40, size: 130, minSize: 30, pad: 40, dy: 2 }), amtF),
-    el("overlay.multiplier", textBox(cx, 690, 400, 36), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 36, color: G.textSub, weight: "600", stroke: null })),
-    pressAnywhere(cx, 900)
+    el("overlay.title", textBox(cx, PORTRAIT ? 520 : 190, SAFE_W - (PORTRAIT ? 60 : 200), 170), (ctx, b) => drawTextEl(ctx, b, name(), { size: 170, minSize: 30 }), nameF),
+    el("overlay.amountPlate", { x: cx - Math.min(460, SAFE_W / 2 - 30), y: PORTRAIT ? 720 : 420, w: Math.min(920, SAFE_W - 60), h: 200 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 6, r: 40, size: 130, minSize: 30, pad: 40, dy: 2 }), amtF),
+    el("overlay.multiplier", textBox(cx, PORTRAIT ? 990 : 690, 400, 36), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 36, color: G.textSub, weight: "600", stroke: null })),
+    pressAnywhere(cx, PORTRAIT ? 1600 : 900)
   ];
   if (st === "banner") return [       // proposal item 10: a wide banner across the dimmed game
-    el("overlay.banner", { x: 0, y: a.y + 230, w: SAFE_W, h: 240 }, (ctx, b) => drawWinBanner(ctx, b, name()), { ...nameF, essential: true }),
-    el("overlay.amountPlate", { x: cx - 360, y: a.y + 500, w: 720, h: 150 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 100, minSize: 24, pad: 30, dy: 2 }), amtF)
+    el("overlay.banner", { x: 0, y: y0 + 230, w: SAFE_W, h: PORTRAIT ? 200 : 240 }, (ctx, b) => drawWinBanner(ctx, b, name()), { ...nameF, essential: true }),
+    el("overlay.amountPlate", { x: cx - 360, y: y0 + 500, w: 720, h: 150 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 100, minSize: 24, pad: 30, dy: 2 }), amtF)
   ];
   return [
-    el("overlay.tierPlate", { x: a.x + 220, y: a.y + 150, w: a.w - 440, h: 260 }, (ctx, b) => drawLabelPlate(ctx, b, name(), { fill: G.panel, stroke: G.line, lw: 5, r: 40, size: 150, minSize: 40, pad: 40, dy: 2 }), nameF),
-    el("overlay.amountPlate", { x: cx - 380, y: a.y + 470, w: 760, h: 160 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 110, minSize: 30, pad: 30, dy: 2 }), amtF),
-    el("overlay.multiplier", textBox(cx, a.y + 680, 300, 30), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 30, color: G.textSub, weight: "600", stroke: null }))
+    el("overlay.tierPlate", { x: a.x + side, y: y0 + 150, w: a.w - side * 2, h: 260 }, (ctx, b) => drawLabelPlate(ctx, b, name(), { fill: G.panel, stroke: G.line, lw: 5, r: 40, size: 150, minSize: 40, pad: 40, dy: 2 }), nameF),
+    el("overlay.amountPlate", { x: cx - 380, y: y0 + 470, w: 760, h: 160 }, (ctx, b) => drawLabelPlate(ctx, b, amount(), { fill: G.frameInner, stroke: G.frame, lw: 4, r: 30, size: 110, minSize: 30, pad: 30, dy: 2 }), amtF),
+    el("overlay.multiplier", textBox(cx, y0 + 680, 300, 30), (ctx, b) => drawTextEl(ctx, b, `${+tier.multiplier || 0}x BET`, { size: 30, color: G.textSub, weight: "600", stroke: null }))
   ];
 }
 
@@ -727,7 +792,7 @@ function checkSafeArea(elements, screenLabel) {
   for (const e of elements) {
     if (!e.essential) continue;
     const b = e.box;
-    if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > SAFE_W + 0.5 || b.y + b.h > H + 0.5) errors.add(`"${e.id}" is outside the safe area${screenLabel ? " on " + screenLabel : ""}.`);
+    if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > SAFE_W + 0.5 || b.y + b.h > SAFE_H + 0.5) errors.add(`"${e.id}" is outside the safe area${screenLabel ? " on " + screenLabel : ""}.`);
   }
 }
 
@@ -771,8 +836,15 @@ function drawBackground(ctx, burst = false) {
   }
   // bleed bands outside the safe area are darker, with a thin edge line, so the
   // 1777 x 999 safe area always reads in exported images (Darshan, 2026-12-01)
-  ctx.fillStyle = "rgba(0,0,0,.38)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
-  ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(SAFE_X - 2, 0, 2, H); ctx.fillRect(SAFE_X + SAFE_W, 0, 2, H);
+  ctx.fillStyle = "rgba(0,0,0,.38)"; bleedRects().forEach(r => ctx.fillRect(r.x, r.y, r.w, r.h));
+  ctx.fillStyle = "rgba(255,255,255,.22)";
+  if (PORTRAIT) { ctx.fillRect(0, SAFE_Y - 2, W, 2); ctx.fillRect(0, SAFE_Y + SAFE_H, W, 2); }
+  else { ctx.fillRect(SAFE_X - 2, 0, 2, H); ctx.fillRect(SAFE_X + SAFE_W, 0, 2, H); }
+}
+/* The bleed outside the safe area: left and right bands in landscape, top and bottom in portrait. */
+function bleedRects() {
+  return PORTRAIT ? [{ x: 0, y: 0, w: W, h: SAFE_Y }, { x: 0, y: SAFE_Y + SAFE_H, w: W, h: H - SAFE_Y - SAFE_H }]
+    : [{ x: 0, y: 0, w: SAFE_X, h: H }, { x: SAFE_X + SAFE_W, y: 0, w: W - SAFE_X - SAFE_W, h: H }];
 }
 function drawGrid(ctx, f, salt = 0, markers = false) {
   plate(ctx, f.x - 6, f.y - 6, f.w + 12, f.h + 12, 22, G.frame, G.line, 3);
@@ -975,6 +1047,7 @@ function drawSpinIcon(ctx, cx, cy, r) {
 }
 /* Fixed bottom ribbon. opts.message overrides the message text; opts.hideMessage leaves the centre empty. */
 function drawRibbon(ctx, opts = {}) {
+  if (PORTRAIT) return drawRibbonPortrait(ctx, opts);
   const t = theme(), R = RIBBON;
   // A solid system band, clearly apart from game art (Darshan, 2026-12-01): flat near-black fill,
   // a bright top edge and thin dividers between the control zones.
@@ -1009,6 +1082,31 @@ function drawRibbon(ctx, opts = {}) {
   drawSpinIcon(ctx, 1550, R.y + 22, 84);
   plate(ctx, 1470, R.y + 82, 160, 34, 17, G.panel, "rgba(255,255,255,.7)", 3);
   text(ctx, "AUTOPLAY", 1550, R.y + 100, { size: 20, color: "#fff" });
+}
+/* Portrait bottom UI (pref05, pref15, pref41): message, spin row, icon row, credit and bet. */
+function drawRibbonPortrait(ctx, opts = {}) {
+  const t = theme(), R = RIBBON, cx = R.x + R.w / 2;
+  const g = ctx.createLinearGradient(0, R.y, 0, R.y + R.h);
+  g.addColorStop(0, "#1b1b1b"); g.addColorStop(1, "#0c0c0c");
+  ctx.fillStyle = g; ctx.fillRect(R.x, R.y, R.w, R.h);
+  ctx.fillStyle = "#cfcfcf"; ctx.fillRect(R.x, R.y, R.w, 4);
+  ctx.fillStyle = "rgba(255,255,255,.22)";
+  for (const y of [R.y + 110, R.y + 305]) ctx.fillRect(R.x + 40, y, R.w - 80, 2);
+  if (!opts.hideMessage) {
+    const msg = opts.message !== undefined ? opts.message : cfg.ribbon.message;
+    const two = opts.secondLine || (!opts.message && cfg.ribbon.secondLine);
+    text(ctx, String(msg).toUpperCase(), cx, R.y + (two ? 38 : 56), { size: 38, maxW: R.w - 80, color: "#fff", stroke: "rgba(0,0,0,.6)" });
+    if (two) text(ctx, String(opts.secondLine || cfg.ribbon.secondLine).toUpperCase(), cx, R.y + 82, { size: 28, maxW: R.w - 80, color: "#fff", stroke: "rgba(0,0,0,.6)" });
+  }
+  roundBtn(ctx, cx - 190, R.y + 208, 40, G.panel, "−", { size: 46 });
+  roundBtn(ctx, cx + 190, R.y + 208, 40, G.panel, "+", { size: 46 });
+  roundBtn(ctx, cx, R.y + 208, 84, shade(t.primary, -0.3), "", { ring: "#fff" });
+  drawSpinIcon(ctx, cx, R.y + 208, 84);
+  [["i", 60], ["⟳", 300], ["»", 420], ["≋", 540], ["$", 660], ["≡", R.w - 60]].forEach(([l, x]) => roundBtn(ctx, R.x + x, R.y + 360, 30, G.panel, l, { size: 28 }));
+  text(ctx, "CREDIT", cx - 300, R.y + 435, { size: 26, align: "left", color: t.accent });
+  text(ctx, money(cfg.credit), cx - 185, R.y + 435, { size: 28, align: "left", maxW: 240 });
+  text(ctx, "BET", cx + 110, R.y + 435, { size: 26, align: "left", color: t.accent });
+  text(ctx, money(cfg.baseBet), cx + 170, R.y + 435, { size: 28, align: "left", maxW: 160 });
 }
 function drawTopRight(ctx, b) {
   const t = theme();
@@ -1141,10 +1239,9 @@ function sceneOf(screen) {
   checkOverlaps(base, screen.label); checkOverlaps(overlay, screen.label);
   return { base, overlay, screen };
 }
-function drawElements(ctx, list) { ctx.save(); ctx.translate(SAFE_X, 0); for (const e of list) if (!e.hidden) e.draw(ctx, e.box, e); ctx.restore(); }
+function drawElements(ctx, list) { ctx.save(); ctx.translate(SAFE_X, SAFE_Y); for (const e of list) if (!e.hidden) e.draw(ctx, e.box, e); ctx.restore(); }
 
 /* ---------- manual edits: overrides (architecture 17) ---------- */
-const SAFE_BOX = { x: 0, y: 0, w: SAFE_W, h: H };
 /* "All screens" key: base elements by id; popup parts by screen type, e.g. "04:overlay.title" */
 const allKeyOf = (screen, e) => e.layer === "overlay" ? screen.nn + ":" + e.id : e.id;
 function limitBoxOf(e) { return e.id === "totalBet" ? RIBBON : SAFE_BOX; }
@@ -1153,7 +1250,7 @@ function clampBox(b, R) {
   return { x: Math.max(R.x, Math.min(R.x + R.w - w, b.x)), y: Math.max(R.y, Math.min(R.y + R.h - h, b.y)), w, h };
 }
 function applyOverrides(screen, list, layer) {
-  const O = cfg.layoutOverrides || { all: {}, screens: {} }, scr = (O.screens || {})[screen.key] || {}, byId = {};
+  const O = OV() || { all: {}, screens: {} }, scr = (O.screens || {})[screen.key] || {}, byId = {};
   for (const e of list) {
     e.layer = layer; e.allKey = allKeyOf(screen, e);
     const oa = (O.all || {})[e.allKey], os = scr[e.id];
@@ -1207,21 +1304,23 @@ function render(canvas, screen, overlay) {  // returns the scene (elements with 
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
   const sc = drawScreen(ctx, screen);
   if (overlay) {
-    ctx.save(); ctx.setLineDash([18, 12]); ctx.lineWidth = 4; ctx.strokeStyle = "#00e5ff"; ctx.strokeRect(SAFE_X + 2, 2, SAFE_W - 4, H - 4);
-    ctx.setLineDash([]); ctx.fillStyle = "rgba(0,229,255,.08)"; ctx.fillRect(0, 0, SAFE_X, H); ctx.fillRect(SAFE_X + SAFE_W, 0, W - SAFE_X - SAFE_W, H);
-    text(ctx, "SAFE AREA 1777 × 999", SAFE_X + 14, 24, { size: 20, align: "left", color: "#00e5ff", weight: "700" });
+    ctx.save(); ctx.setLineDash([18, 12]); ctx.lineWidth = 4; ctx.strokeStyle = "#00e5ff"; ctx.strokeRect(SAFE_X + 2, SAFE_Y + 2, SAFE_W - 4, SAFE_H - 4);
+    ctx.setLineDash([]); ctx.fillStyle = "rgba(0,229,255,.08)"; bleedRects().forEach(r => ctx.fillRect(r.x, r.y, r.w, r.h));
+    text(ctx, `SAFE AREA ${SAFE_W} × ${SAFE_H}`, SAFE_X + 14, SAFE_Y + 24, { size: 20, align: "left", color: "#00e5ff", weight: "700" });
     // mark the fixed bottom UI band as system UI, not game art
-    ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.strokeStyle = "#ffb347"; ctx.strokeRect(SAFE_X + RIBBON.x + 6, RIBBON.y + 2, RIBBON.w - 12, RIBBON.h - 8); ctx.setLineDash([]);
-    plate(ctx, SAFE_X - 262, RIBBON.y + 30, 250, 60, 8, "#ffb347", null, 0);   // tag sits in the bleed, away from game art
-    text(ctx, "BOTTOM UI", SAFE_X - 137, RIBBON.y + 50, { size: 22, color: "#1f1f1f", weight: "800" });
-    text(ctx, "fixed system bar", SAFE_X - 137, RIBBON.y + 74, { size: 16, color: "#1f1f1f", weight: "700" });
+    ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.strokeStyle = "#ffb347"; ctx.strokeRect(SAFE_X + RIBBON.x + 6, SAFE_Y + RIBBON.y + 2, RIBBON.w - 12, RIBBON.h - 8); ctx.setLineDash([]);
+    // the tag sits in the bleed, away from game art: left of the band in landscape, under the safe area in portrait
+    const tx = PORTRAIT ? W / 2 - 125 : SAFE_X - 262, ty = PORTRAIT ? SAFE_Y + SAFE_H + 20 : RIBBON.y + 30;
+    plate(ctx, tx, ty, 250, 60, 8, "#ffb347", null, 0);
+    text(ctx, "BOTTOM UI", tx + 125, ty + 20, { size: 22, color: "#1f1f1f", weight: "800" });
+    text(ctx, "fixed system bar", tx + 125, ty + 44, { size: 16, color: "#1f1f1f", weight: "700" });
     ctx.restore();
   }
   return sc;
 }
 
 /* ---------- export ---------- */
-function fileName(s) { const ext = cfg.export.format === "jpg" ? "jpg" : "png"; return `${slug(cfg.gameName)}_${s.nn}_${s.file}.${ext}`; }
+function fileName(s) { const ext = cfg.export.format === "jpg" ? "jpg" : "png"; return `${slug(cfg.gameName)}_${s.nn}_${s.file}${PORTRAIT ? "_portrait" : ""}.${ext}`; }
 function canvasBlob(canvas) {
   const jpg = cfg.export.format === "jpg";
   return new Promise(res => canvas.toBlob(res, jpg ? "image/jpeg" : "image/png", jpg ? +cfg.export.jpgQuality || 0.92 : undefined));
@@ -1272,9 +1371,12 @@ function makeZip(files) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cSize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
 }
-async function downloadAll(only) {
+async function downloadAll(only, both = false) {
   const files = [], list = screens().filter(s => !only || only.includes(s.id));
-  for (const s of list) files.push({ name: fileName(s), data: new Uint8Array(await (await renderToBlob(s)).arrayBuffer()) });
+  const orients = both ? ["landscape", "portrait"] : [cfg.orientation];
+  try {
+    for (const o of orients) { setOrientation(o); for (const s of list) files.push({ name: fileName(s), data: new Uint8Array(await (await renderToBlob(s)).arrayBuffer()) }); }
+  } finally { setOrientation(cfg.orientation); }
   files.push({ name: slug(cfg.gameName) + "_config.json", data: new TextEncoder().encode(JSON.stringify(cfg, null, 2)) });
   saveBlob(makeZip(files), slug(cfg.gameName) + "_mockups.zip");
 }
@@ -1516,8 +1618,10 @@ function normalise(c) {
   c.styles.fgPanel = pick(c.styles.fgPanel, STYLE_OPTS.fgPanel); c.styles.fgRibbon = pick(c.styles.fgRibbon, STYLE_OPTS.fgRibbon);
   (c.freeGames || []).forEach(f => { f.featureCard = !!f.featureCard; f.cardLines = (Array.isArray(f.cardLines) ? f.cardLines : []).map(String).filter(l => l.trim()).slice(0, 6); if (typeof f.outroTitle !== "string") f.outroTitle = ""; });
   ["buyFeature", "confirmBuy"].forEach(k => { if (typeof c.popupTitles[k] !== "string" || !c.popupTitles[k].trim()) c.popupTitles[k] = DEFAULT_CONFIG.popupTitles[k]; });
-  const O = c.layoutOverrides && typeof c.layoutOverrides === "object" ? c.layoutOverrides : {};
-  c.layoutOverrides = { all: O.all && typeof O.all === "object" ? O.all : {}, screens: O.screens && typeof O.screens === "object" ? O.screens : {} };
+  const ov = O => { O = O && typeof O === "object" ? O : {}; return { all: O.all && typeof O.all === "object" ? O.all : {}, screens: O.screens && typeof O.screens === "object" ? O.screens : {} }; };
+  c.layoutOverrides = ov(c.layoutOverrides); c.portraitOverrides = ov(c.portraitOverrides);
+  if (c.orientation !== "portrait") c.orientation = "landscape";
+  if (c === cfg || normalise.loading) setOrientation(c.orientation);
   if (notes.length || normalise.loading) importNotes = notes;  // a later form edit keeps the notes from the last load
   return c;
 }
@@ -1608,7 +1712,8 @@ function sweep() {
   const list = screens();
   warnings = new Set(); errors = new Set();
   // collect warnings across all screens so problems on any screen are visible
-  if (!sweep.canvas) { sweep.canvas = document.createElement("canvas"); sweep.canvas.width = W; sweep.canvas.height = H; }
+  if (!sweep.canvas) sweep.canvas = document.createElement("canvas");
+  if (sweep.canvas.width !== W || sweep.canvas.height !== H) { sweep.canvas.width = W; sweep.canvas.height = H; }
   const origin = new Map();   // message -> the first screen that raised it
   list.forEach(s => {
     const before = new Set([...warnings, ...errors]);
@@ -1637,7 +1742,7 @@ let zoom = 0;   // 0 = fit
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2];
 function setZoom(z) {
   zoom = z; const wrap = $("#stageWrap");
-  wrap.classList.toggle("fit", !z); stage.style.width = z ? Math.round(W * z) + "px" : "100%";
+  wrap.classList.toggle("fit", !z); stage.style.width = z ? Math.round(W * z) + "px" : PORTRAIT ? `min(100%, calc(78vh * ${W / H}))` : "100%";
   $("#zLabel").textContent = z ? Math.round(z * 100) + "%" : "Fit";
   $("#zFit").classList.toggle("on", !z); $("#z100").classList.toggle("on", z === 1);
   renderStage();
@@ -1647,6 +1752,14 @@ function zoomStep(dir) {
   const next = dir > 0 ? ZOOMS.find(z => z > cur + 0.001) : [...ZOOMS].reverse().find(z => z < cur - 0.001);
   if (next) setZoom(next);
 }
+/* Orientation switch (architecture 21): the same setup, laid out for landscape or portrait. */
+function setOrientationUI(o) {
+  if (cfg.orientation === o) return;
+  cfg.orientation = o; setOrientation(o); selectedId = null; checkpoint(); onChange(true);
+  notice(o === "portrait" ? "Portrait: 999 × 2500, safe area 999 × 1777. Manual edits are kept separately for each orientation." : "Landscape: 2500 × 999, safe area 1777 × 999.");
+}
+function syncOrientUI() { $("#oLand").classList.toggle("on", !PORTRAIT); $("#oPort").classList.toggle("on", PORTRAIT); $("#subTitle").textContent = `Slot mockup generator · ${W} × ${H} · safe area ${SAFE_W} × ${SAFE_H}`; }
+$("#oLand").onclick = () => setOrientationUI("landscape"); $("#oPort").onclick = () => setOrientationUI("portrait");
 $("#zFit").onclick = () => setZoom(0); $("#z100").onclick = () => setZoom(1);
 $("#zIn").onclick = () => zoomStep(1); $("#zOut").onclick = () => zoomStep(-1);
 $("#stageWrap").addEventListener("wheel", ev => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); zoomStep(ev.deltaY < 0 ? 1 : -1); }, { passive: false });
@@ -1669,10 +1782,11 @@ function expCount() {
   const fmt = $("#expFormat").value, n = [...document.querySelectorAll("#expList input:checked")].length;
   $("#expQuality").disabled = fmt !== "jpg";
   document.querySelectorAll("#expList code.fname").forEach(c => { const s = screens().find(s => s.id === c.dataset.id); if (s) c.textContent = fileName(s).replace(/\.(png|jpg)$/, "." + fmt); });
-  $("#expCount").textContent = `${n} of ${screens().length} screens selected`;
-  $("#expGo").disabled = !n || errors.size > 0; $("#expGo").textContent = n === 1 ? "Download 1 screen" : `Download ${n} screens`;
+  const both = $("#expBoth").checked, files = both ? n * 2 : n;
+  $("#expCount").textContent = `${n} of ${screens().length} screens selected` + (both ? ", in both orientations" : "");
+  $("#expGo").disabled = !n || errors.size > 0; $("#expGo").textContent = files === 1 ? "Download 1 image" : `Download ${files} images`;
 }
-["#expFormat", "#expQuality", "#expSafe"].forEach(id => $(id).addEventListener("change", expCount));
+["#expFormat", "#expQuality", "#expSafe", "#expBoth"].forEach(id => $(id).addEventListener("change", expCount));
 $("#expAll").onclick = () => { document.querySelectorAll("#expList input").forEach(c => c.checked = true); expCount(); };
 $("#expNone").onclick = () => { document.querySelectorAll("#expList input").forEach(c => c.checked = false); expCount(); };
 $("#expCancel").onclick = () => $("#exportDlg").close();
@@ -1681,8 +1795,9 @@ $("#expGo").onclick = async () => {
   normalise(cfg); checkpoint(); onChange(true);
   const ids = [...document.querySelectorAll("#expList input:checked")].map(c => c.value);
   $("#exportDlg").close();
-  if (ids.length === 1) { const s = screens().find(s => s.id === ids[0]); saveBlob(await renderToBlob(s), fileName(s)); }
-  else downloadAll(ids);
+  const both = $("#expBoth").checked;
+  if (ids.length === 1 && !both) { const s = screens().find(s => s.id === ids[0]); saveBlob(await renderToBlob(s), fileName(s)); }
+  else downloadAll(ids, both);
 };
 /* Autosave (ux-improvements 9): the setup is kept in this viewer's own browser only. */
 const AUTOSAVE_KEY = "laygend.autosave.v1";
@@ -1692,7 +1807,7 @@ function restoreAutosave() {
   let saved = null;
   try { saved = localStorage.getItem(AUTOSAVE_KEY); } catch (e) { return; }
   if (!saved) return;
-  try { cfg = normalise(deepMerge(DEFAULT_CONFIG, JSON.parse(saved))); } catch (e) { return; }
+  try { cfg = normalise(deepMerge(DEFAULT_CONFIG, JSON.parse(saved))); setOrientation(cfg.orientation); } catch (e) { return; }
   const n = $("#notice"); n.hidden = false; n.className = ""; n.textContent = "Restored your last setup from this browser. ";
   const fresh = btn("Start fresh", () => { try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {} loadConfig(DEFAULT_CONFIG); n.hidden = true; });
   n.appendChild(fresh);
@@ -1714,7 +1829,7 @@ function checkpoint() {
   if (lastCommitted !== null && now !== lastCommitted) { undoStack.push(lastCommitted); if (undoStack.length > 50) undoStack.shift(); redoStack = []; }
   lastCommitted = now; updateUndoButtons();
 }
-function restore(json) { lastCommitted = json; cfg = JSON.parse(json); buildForm(); refresh(); updateUndoButtons(); }
+function restore(json) { lastCommitted = json; cfg = JSON.parse(json); setOrientation(cfg.orientation); buildForm(); refresh(); updateUndoButtons(); }
 function undo() { if (!undoStack.length) return; redoStack.push(lastCommitted); restore(undoStack.pop()); }
 function redo() { if (!redoStack.length) return; undoStack.push(lastCommitted); restore(redoStack.pop()); }
 function updateUndoButtons() { const u = $("#btnUndo"), r = $("#btnRedo"); if (u) { u.disabled = !undoStack.length; r.disabled = !redoStack.length; } }
@@ -1726,7 +1841,7 @@ function scope() { return document.querySelector('input[name=scope]:checked').va
 
 /* Write an element's new box (safe coords) or visibility into the chosen layer. */
 function writeOverride(e, patch) {
-  const O = cfg.layoutOverrides, sk = screenKey();
+  const O = OV(), sk = screenKey();
   O.all = O.all || {}; O.screens = O.screens || {};
   const p = e.parent && findEl(e.parent);
   const rel = { ...patch };
@@ -1741,13 +1856,13 @@ function writeOverride(e, patch) {
   }
 }
 function resetElement(e) {
-  const O = cfg.layoutOverrides, sk = screenKey();
+  const O = OV(), sk = screenKey();
   if (scope() === "screen" || e.source === "screen") { if (O.screens[sk]) { delete O.screens[sk][e.id]; if (!Object.keys(O.screens[sk]).length) delete O.screens[sk]; } }
   else delete O.all[e.allKey];
 }
 
 /* preview coordinates */
-function toSafe(ev) { const r = (drag && drag.rect) || stage.getBoundingClientRect(), k = W / r.width; return { x: (ev.clientX - r.left) * k - SAFE_X, y: (ev.clientY - r.top) * k, k }; }
+function toSafe(ev) { const r = (drag && drag.rect) || stage.getBoundingClientRect(), k = W / r.width; return { x: (ev.clientX - r.left) * k - SAFE_X, y: (ev.clientY - r.top) * k - SAFE_Y, k }; }
 const inBox = (p, b, pad = 0) => p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad;
 function handlesOf(b) {
   const xs = [b.x, b.x + b.w / 2, b.x + b.w], ys = [b.y, b.y + b.h / 2, b.y + b.h], names = [["nw", "n", "ne"], ["w", "", "e"], ["sw", "s", "se"]], out = [];
@@ -1776,7 +1891,7 @@ function snapLines(self) {
     xs.push({ v: b.x, kind }, { v: b.x + b.w / 2, kind: centreKind }, { v: b.x + b.w, kind });
     ys.push({ v: b.y, kind }, { v: b.y + b.h / 2, kind: centreKind }, { v: b.y + b.h, kind });
   };
-  addBox({ x: 0, y: 0, w: SAFE_W, h: H }, "safe");
+  addBox({ x: 0, y: 0, w: SAFE_W, h: SAFE_H }, "safe");
   addBox(containerOf(self), "container", "centre");
   for (const e of allEls()) {
     if (e === self || e.hidden || !e.essential || e.parent === self.id) continue;
@@ -1818,7 +1933,7 @@ function resetButtons() {
   return out;
 }
 function resetFromButton(e) {
-  const O = cfg.layoutOverrides, sk = screenKey();
+  const O = OV(), sk = screenKey();
   if (e.source === "screen") { if (O.screens[sk]) { delete O.screens[sk][e.id]; if (!Object.keys(O.screens[sk]).length) delete O.screens[sk]; } }
   else delete O.all[e.allKey];
   checkpoint(); onChange(false);
@@ -1827,7 +1942,7 @@ function resetFromButton(e) {
 function drawSelection() {
   const e = selectedId && findEl(selectedId);
   const ctx = stage.getContext("2d"), r = stage.getBoundingClientRect(), k = W / Math.max(1, r.width);
-  ctx.save(); ctx.translate(SAFE_X, 0);
+  ctx.save(); ctx.translate(SAFE_X, SAFE_Y);
   ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 1.5 * k; ctx.setLineDash([6 * k, 4 * k]);
   for (const g of guides) { ctx.strokeStyle = g.kind === "centre" ? "#ffd43b" : g.kind === "container" ? "#69db7c" : "#ff4fd8"; ctx.beginPath(); if (g.x !== undefined) { ctx.moveTo(g.x, 0); ctx.lineTo(g.x, H); } else { ctx.moveTo(-SAFE_X, g.y); ctx.lineTo(SAFE_W + SAFE_X, g.y); } ctx.stroke(); }
   ctx.setLineDash([]);
@@ -1846,6 +1961,7 @@ function drawSelection() {
 function renderStage() {
   const s = screens().find(s => s.id === currentScreen);
   if (!s) return;
+  if (stage.width !== W || stage.height !== H) { stage.width = W; stage.height = H; syncOrientUI(); if (!zoom) setZoom(0); }   // orientation changed
   currentScene = render(stage, s, $("#ovPreview").checked);
   if (selectedId && !findEl(selectedId)) selectedId = null;
   drawSelection(); updateInspector();
@@ -1975,14 +2091,14 @@ function syncScope(e) { if (e && e.source !== "auto") document.querySelector(`in
 $("#insCentreH").addEventListener("click", () => centreSelected("h"));
 $("#insCentreV").addEventListener("click", () => centreSelected("v"));
 $("#insReset").addEventListener("click", () => { const e = selectedId && findEl(selectedId); if (!e || !e.editable) return; resetElement(e); checkpoint(); onChange(false); });
-$("#insResetAll").addEventListener("click", () => { if (!confirmResetAll()) return; cfg.layoutOverrides = { all: {}, screens: {} }; checkpoint(); onChange(false); });
+$("#insResetAll").addEventListener("click", () => { if (!confirmResetAll()) return; setOV({ all: {}, screens: {} }); checkpoint(); onChange(false); });
 function confirmResetAll() { const b = $("#insResetAll"); if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "Reset all edits"; return true; } b.dataset.armed = "1"; b.textContent = "Click again to reset all"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Reset all edits"; }, 3000); return false; }
 $("#btnUndo").addEventListener("click", undo);
 $("#btnRedo").addEventListener("click", redo);
 
 /* Warn about saved edits for elements that no longer exist (architecture 17.7). */
 function checkStaleOverrides(list) {
-  const O = cfg.layoutOverrides || {}, seenAll = new Set();
+  const O = OV() || {}, seenAll = new Set();
   for (const s of list) {
     const sc = sceneOf(s);
     for (const e of [...sc.base, ...sc.overlay]) seenAll.add(e.allKey);
@@ -1999,7 +2115,7 @@ function sceneBoxes(key) {
   const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent, fields: (e.fields || []).map(f => ({ label: f.label, path: f.path })) });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
-window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, W, H, SAFE_X, SAFE_W, RIBBON, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
+window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
 restoreAutosave(); buildForm(); refresh(); checkpoint();
 </script>
 </body>

@@ -228,6 +228,65 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   }
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Portrait (architecture 21): 999 x 2500 canvas, 999 x 1777 safe area at y 361
+  const Pt = await page.evaluate(async () => {
+    const L = LayGenD, out = {};
+    L.loadConfig({ orientation: 'portrait' }); L.sweep();
+    out.geo = [L.W, L.H, L.SAFE_X, L.SAFE_Y, L.SAFE_W, L.SAFE_H, L.RIBBON.y, L.RIBBON.h];
+    out.e = L.errors(); out.w = L.warnings();
+    const blob = await L.renderToBlob(L.screens()[0]), bmp = await createImageBitmap(blob); out.png = [bmp.width, bmp.height];
+    out.file = L.fileName(L.screens()[0]);
+    const base = L.sceneBoxes('01_base').base, f = id => base.find(e => e.id === id);
+    out.grid = f('grid'); out.logo = f('logo'); out.left = base.filter(e => e.id.startsWith('left.'));
+    out.inside = ['09_bigwin_mega-win', '02_buy-feature-popup', '06_freegame-outro_free-spins'].every(k => { const b = L.sceneBoxes(k); return [...b.base, ...b.overlay].every(e => e.x >= -0.5 && e.y >= -0.5 && e.x + e.w <= 999.5 && e.y + e.h <= 1777.5); });
+    // manual edits are kept per orientation
+    L.loadConfig({ orientation: 'portrait', portraitOverrides: { all: { logo: { x: 100 } }, screens: {} }, layoutOverrides: { all: { logo: { x: 900 } }, screens: {} } });
+    out.pLogo = L.sceneBoxes('01_base').base.find(e => e.id === 'logo').x;
+    L.loadConfig({ portraitOverrides: { all: { logo: { x: 100 } }, screens: {} }, layoutOverrides: { all: { logo: { x: 900 } }, screens: {} } });
+    out.lLogo = L.sceneBoxes('01_base').base.find(e => e.id === 'logo').x; out.lGeo = [L.W, L.H];
+    L.loadConfig({ orientation: 'sideways' }); out.bad = L.config.orientation;
+    // every template and style is clean in portrait
+    out.tplProblems = [];
+    const sel = document.querySelector('#templatePick');
+    for (const o of [...sel.options].filter(o => o.value !== '')) {
+      sel.value = o.value; sel.dispatchEvent(new Event('change'));
+      L.loadConfig({ ...JSON.parse(JSON.stringify(L.config)), orientation: 'portrait' }); L.sweep();
+      if (L.errors().length || L.warnings().length) out.tplProblems.push(o.textContent + ': ' + [...L.errors(), ...L.warnings()].join(' | '));
+    }
+    L.loadConfig({ orientation: 'portrait', styles: { bigWin: 'banner', intro: 'plaque', outro: 'amountPlate', fgPanel: 'lastSpin', fgRibbon: 'winAndSpins' }, featureActive: { enabled: true }, startScreens: { splash: true, loading: true }, jackpots: { enabled: true, style: 'chests' }, bannerSlots: { enabled: true } });
+    L.sweep(); out.allOn = [...L.errors(), ...L.warnings()];
+    L.loadConfig({});
+    return out;
+  });
+  check(JSON.stringify(Pt.geo) === JSON.stringify([999, 2500, 0, 361, 999, 1777, 1300, 477]), 'portrait geometry ' + Pt.geo);
+  check(!Pt.e.length && !Pt.w.length, 'portrait default has no problems: ' + Pt.e + Pt.w);
+  check(Pt.png[0] === 999 && Pt.png[1] === 2500, 'portrait export is 999 x 2500 ' + Pt.png);
+  check(/_01_base_portrait\.png$/.test(Pt.file), 'portrait file name ' + Pt.file);
+  check(Pt.grid.x >= 0 && Pt.grid.x + Pt.grid.w <= 999 && Pt.grid.y >= Pt.logo.y + Pt.logo.h - 20 && Pt.grid.w > 800, 'portrait grid spans the width under the logo');
+  check(Pt.left.length >= 2 && Pt.left.every(b => Math.abs(b.y - Pt.left[0].y) < 1) && Pt.left.every(b => b.y >= Pt.grid.y + Pt.grid.h && b.y + b.h <= 1300), 'portrait side buttons sit in one row between the grid and the bottom UI');
+  check(Pt.inside, 'portrait popups and big wins stay inside the safe area');
+  check(Pt.pLogo === 100 && Pt.lLogo === 900 && Pt.lGeo[0] === 2500, 'manual edits are kept per orientation');
+  check(Pt.bad === 'landscape', 'unknown orientation falls back to landscape');
+  check(!Pt.tplProblems.length, 'every template is clean in portrait: ' + Pt.tplProblems.join(' / '));
+  check(!Pt.allOn.length, 'all styles and extra screens clean in portrait: ' + Pt.allOn);
+  // orientation switch in the toolbar resizes the preview
+  await page.click('#oPort'); await page.waitForTimeout(300);
+  const st = await page.evaluate(() => ({ w: document.querySelector('#stage').width, h: document.querySelector('#stage').height, on: document.querySelector('#oPort').classList.contains('on'), o: LayGenD.config.orientation }));
+  check(st.w === 999 && st.h === 2500 && st.on && st.o === 'portrait', 'Portrait button switches the preview ' + JSON.stringify(st));
+  await page.click('#oLand'); await page.waitForTimeout(300);
+  check(await page.evaluate(() => document.querySelector('#stage').width === 2500 && LayGenD.config.orientation === 'landscape'), 'Landscape button switches back');
+  // Export in both orientations: one ZIP with landscape and _portrait files
+  await page.evaluate(() => LayGenD.loadConfig({ bigWins: [{ name: 'BIG', multiplier: 10 }], betGroups: [] }));
+  await page.click('#btnZip'); await page.check('#expBoth');
+  const btnText = await page.textContent('#expGo');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#expGo')]);
+  const zbuf = require('fs').readFileSync(await dl.path()).toString('latin1');
+  const nLand = (zbuf.match(/_01_base\.png/g) || []).length, nPort = (zbuf.match(/_01_base_portrait\.png/g) || []).length;
+  check(nLand > 0 && nPort > 0, `both-orientation ZIP holds landscape and portrait files (${nLand}, ${nPort})`);
+  check(/Download \d+ images/.test(btnText), 'export button counts images in both orientations: ' + btnText);
+  check(await page.evaluate(() => LayGenD.W === 2500 && !LayGenD.portrait), 'export in both orientations leaves the current orientation as it was');
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);

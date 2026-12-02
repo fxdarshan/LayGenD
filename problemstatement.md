@@ -274,3 +274,7 @@ Stored in `references/`. These are screenshots of third-party commercial games, 
 6. Later versions: should users be able to upload real art (logo, mascot, symbols, background) to replace placeholders?
 7. Portrait / mobile layout: needed at some point, or desktop landscape only?
 8. Repo visibility: `fxdarshan/LayGenD` is public and `references/` contains third-party game screenshots. Keep them there, or make the repo private / move the references out?
+
+## Update 2026-12-02: portrait
+
+Darshan: "Portrait will be 999x2500 and 999x1777 will be safe area." Portrait is built from the same inputs and produces the same screens (architecture 21). References: `references/portrait`.

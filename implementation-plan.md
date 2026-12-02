@@ -275,6 +275,20 @@ Darshan said "go" on the whole proposal (architecture 20). Four releases, each w
 | G | Jackpot chests (12), banner slots (7), splash screen (15), loading screen (17) | Done |
 | H | Game types: Standard / Multihold 2x2 / Split-grid bonus (16), plus a template for each | Done |
 
+## Phase 14: Portrait mode (Done, 2026-12-02)
+
+Darshan shared 42 portrait references and gave the go: 999 x 2500 canvas, 999 x 1777 safe area (architecture 21).
+
+| Task | Status |
+|---|---|
+| Portrait references saved as `references/portrait/pref01` to `pref42` | Done |
+| Orientation in the config and a Landscape / Portrait switch in the toolbar | Done |
+| Portrait zones: logo band, full-width grid, side button row, tall bottom UI | Done |
+| Every popup, overlay, style, start screen and game type laid out for portrait | Done |
+| Manual edits kept per orientation | Done |
+| `_portrait` file names; export both orientations in one ZIP | Done |
+| Checks in `tests/edge-check.js`; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

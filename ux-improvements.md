@@ -18,3 +18,5 @@ They are built one release at a time, and each release is reported in the thread
 | 10 | Export dialog | "Download screens…" opens a dialog to pick which screens to save, the format, the JPG quality and the safe area outline, with a preview of every file name. Ctrl+S saves the current screen, Ctrl+Shift+S opens the dialog | D | Done |
 
 All 10 improvements are done (2026-12-01). They are covered by `tests/editor-check.js` sections 14 to 17.
+
+Update 2026-12-02: a Landscape / Portrait switch sits above the preview (architecture 21). Fit zoom fits a portrait canvas to the window height, and the header shows the current canvas and safe area sizes.

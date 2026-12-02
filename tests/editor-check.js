@@ -227,7 +227,7 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   await page.click('#expNone'); await settle();
   check(await page.evaluate(() => document.querySelector('#expGo').disabled), 'nothing selected: Download disabled');
   await page.locator('#expList input').first().check(); await page.selectOption('#expFormat', 'jpg'); await settle();
-  check(await page.evaluate(() => document.querySelector('#expGo').textContent === 'Download 1 screen' && document.querySelector('#expList code.fname').textContent.endsWith('.jpg')), 'count and file name preview follow the choices');
+  check(await page.evaluate(() => document.querySelector('#expGo').textContent === 'Download 1 image' && document.querySelector('#expList code.fname').textContent.endsWith('.jpg')), 'count and file name preview follow the choices');
   await page.click('#expCancel'); await settle();
   check(!(await page.evaluate(() => document.querySelector('#exportDlg').open)), 'Cancel closes the dialog');
   await page.evaluate(() => { LayGenD.loadConfig({ gameName: 'Autosave Test' }); }); await page.waitForTimeout(700);

@@ -628,7 +628,7 @@ Idea: grey wireframe stays the default. A theme recolours the same placeholders.
 
 ### 18.3 Portrait / mobile layout (11.3)
 
-**Deferred (Darshan, 2026-12-01):** "no portrait for now. once we fix everything in landscape, only then we'll go for the portrait." Nothing below is built until landscape is signed off.
+**Built (Darshan, 2026-12-02):** portrait references shared and the go given ("Portrait will be 999x2500 and 999x1777 will be safe area"). See section 21. The table below is the original proposal.
 
 Idea: a second canvas orientation with its own zones; same config, same screens, same editor.
 
@@ -649,9 +649,9 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 | Q4 | Save images inside the config JSON (one portable file), and keep uploads per viewer on the team link? | Yes and yes |
 | Q5 | Colour themes: the 5 presets plus grey and custom? | Yes |
 | Q6 | Do you have colours for the presets, or should I propose swatches for approval? | I propose swatches |
-| Q7 | Portrait canvas size and safe area? | Needs your numbers |
-| Q8 | Portrait layout: can you send reference screenshots of portrait slot games you like? | Needed |
-| Q9 | Portrait screens and export: same screens, choose landscape / portrait / both? | Yes |
+| Q7 | Portrait canvas size and safe area? | Answered: 999 x 2500, safe area 999 x 1777 |
+| Q8 | Portrait layout: can you send reference screenshots of portrait slot games you like? | Answered: 42 screenshots, references/portrait |
+| Q9 | Portrait screens and export: same screens, choose landscape / portrait / both? | Built that way (section 21) |
 
 ## 19. Landscape fixes (Darshan, 2026-12-01)
 
@@ -698,4 +698,52 @@ Darshan approved the whole proposal built from references ref14 to ref62, plus t
 | 17 | Loading screen (`startScreens.loading`): full screen, logo, progress bar at 65%, LOADING 65%, provider placeholder. Screen 00_loading, before the splash | G | done |
 | 16 | Split-grid bonus (`gameType = "splitGrid"`): free game screens show two grids side by side, headers BONUS TOTAL $x and RESPINS LEFT n (`splitGrid.respins`), white multiplier markers (x2 to x10) on about 1 in 5 cells, ribbon message RESPINS | H | done |
 | - | Game type setting (form section "Game type"): Standard / Multihold / Split-grid. Multihold (`gameType = "multihold"`): free game screens show four grids in a 2x2 set, the first `multihold.activeGrids` (1 to 4) in play, the rest locked placeholders with a padlock; "N FREE SPINS" label where they meet. The base game keeps one grid; with one buyable free game it has the single priced buy button and X / check confirm, as in the references. Grids start below a logo that reaches into the grid area. Two templates set up each type like the reference games | H | done |
+
+## 21. Portrait mode (Darshan, 2026-12-02)
+
+Darshan: "Portrait will be 999x2500 and 999x1777 will be safe area." References: 42 screenshots from Hell Butcher, Death Dominion, Sugar Megarush and Sweet Wonder, saved as `references/portrait/pref01` to `pref42` (named by game and screen).
+
+### 21.1 What the references show
+
+Every portrait game uses the same column, top to bottom: logo (sometimes with the character), the grid across almost the full width, a row of side buttons (BUY FEATURE, SPECIAL / ANTE BETS, RE-BUY) or the free spins panel, the message line, the spin button between − and +, a row of small round buttons (info, autoplay, turbo, quick spin, bet, menu) and CREDIT / BET. Popups (Buy Feature, Ante Bet, Confirm Buy, Confirm Rebuy) are narrow and list their options as full-width rows. Big wins, intros and outros sit in the middle of the screen over the dimmed game (plaques, title + amount plate) or fill it (Hell Butcher and Death Dominion big wins). Loading screens: logo, bar, provider.
+
+### 21.2 Canvas and safe area
+
+| | Landscape | Portrait |
+|---|---|---|
+| Canvas | 2500 x 999 | 999 x 2500 |
+| Safe area | 1777 x 999 at x 361 | 999 x 1777 at y 361 |
+| Bleed | left and right bands | top and bottom bands (same darker fill and edge line) |
+| Bottom UI | 0, 879, 1777, 120 | 0, 1300, 999, 477 |
+
+Elements are laid out in safe area coordinates in both orientations; drawing shifts them by (SAFE_X, SAFE_Y). One setup (`orientation` in the config) drives both: the same screens, texts, styles and game types.
+
+### 21.3 Portrait zones (safe area coordinates)
+
+| Zone | Box | Notes |
+|---|---|---|
+| Logo | 200, 16, 600, 180 (top-centre) / 20, 16, 520, 180 (top-left) / 459, 16, 520, 180 (top-right) | right-side logo is treated as top-centre |
+| Mascot | 360 x 205 in the top band, opposite a side logo | with a centred logo the band has no room, so no mascot (as in Sugar Megarush and Sweet Wonder) |
+| Grid area | 20, 210, 959, 860 | grid fitted inside, square cells; jackpots, chests, banner slots and the tube take space from it as in landscape |
+| Side button row | 20, 1090, 959, 195 | buttons side by side, equal width up to 300 px, centred; warning below 70% of the landscape width. Free games: meter and free spins panel |
+| Bottom UI | 0, 1300, 999, 477 | message (two lines possible) at the top, spin row (− spin +), round button row (i, autoplay, turbo, quick, bet, menu), CREDIT / BET. Same solid band, top edge and editor tag (tag sits in the bottom bleed) |
+| Lobby / close | 783, 19, 196, 52 | when switched on |
+
+### 21.4 Popups and overlays in portrait
+
+- Buy Feature and bet popups: one card per row, 760 x 160, stacked (pref19, pref20, pref35).
+- Confirm Buy popup: same as landscape (fits). Side confirm plate: 760 x 540 at y 380, Total Bet over the ribbon message.
+- Intro / outro panel: 939 x 760 panel centred over the game.
+- Plaque, bonus outro, big win plates and banner: the same parts, centred vertically above the bottom UI, plates as wide as the safe area allows.
+- Full-screen big win: title at y 520, amount plate at y 720, press anywhere at y 1600.
+- Feature card: width capped to the safe area.
+- Splash: logo, mascot, tagline, volatility, PLAY and don't show again stacked. Loading: logo, bar and LOADING text centred, provider placeholder near the bottom.
+- Multihold and split-grid: the same 2x2 and side-by-side sets inside the portrait grid area.
+
+### 21.5 Editing, export and checks
+
+- Toolbar switch: Landscape / Portrait. Fit zoom fits the tall canvas to the window height.
+- Manual edits are stored per orientation: `layoutOverrides` (landscape) and `portraitOverrides` (portrait). A landscape move never changes portrait.
+- File names in portrait end in `_portrait` (for example `game-logo_01_base_portrait.png`). The export dialog has "Landscape and portrait" to put both sets in one ZIP.
+- `tests/edge-check.js` checks the portrait geometry, the 999 x 2500 export, the row of side buttons, popups inside the safe area, every template and every style with no problems in portrait, per-orientation edits, the toolbar switch and the two-orientation ZIP.
 

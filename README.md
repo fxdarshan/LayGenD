@@ -1,6 +1,6 @@
 # LayGenD
 
-Browser tool that generates static slot game mockup images (2500 x 999 px, safe area 1777 x 999) from basic game info, using placeholder art.
+Browser tool that generates static slot game mockup images from basic game info, using placeholder art, in landscape (2500 x 999 px, safe area 1777 x 999) or portrait (999 x 2500 px, safe area 999 x 1777).
 
 ## Use it
 
@@ -11,13 +11,13 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 
 - Left: config form in collapsible sections (one open at a time; free games, bet groups and big win tiers are picked from a dropdown), plus Import / Export JSON and a raw JSON editor.
 - Top bar: Problems badge, Shortcuts (?), Undo / Redo, Reshuffle, "Download screen" and "Download screens…" (pick screens, format and options; saved as one ZIP).
-- Right: the screen list (an icon and bold name per screen), live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
+- Right: the screen list (an icon and bold name per screen), the Landscape / Portrait switch, live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
 
 ## What it produces
 
 Grey wireframe mockups (shades of grey, grey gradient background, system fonts), one image per screen, in this order:
 
-01 Base game · 02 Buy Feature popup (3+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x by default, max 5 tiers)
+01 Base game · 02 Buy Feature popup (2+ features) · 03 Confirm Buy · 04 Free game intro · 05 Free game · 06 Free game outro · 07 Re-buy state · 08 Bet group popups · 09 Big wins (NICE WIN 10x, MEGA WIN 25x, SUPERB 50x, SENSATIONAL 100x, SUPER SENSATIONAL 250x by default, max 5 tiers)
 
 Game types: Standard, Multihold (2x2 free game grids) and Split-grid bonus. Screen styles from the reference games (big win, intro / outro plaque, bonus outro, free spins panel and ribbon, feature card, feature active), jackpot chests, banner slots, splash and loading screens. Templates for each game type and for grid sizes 3x3 to 8x8.
 
@@ -25,7 +25,9 @@ Rules enforced: safe area, fixed ribbon, buy feature rule (1 priced button; 2 or
 
 ## Editing by hand
 
-Click any element in the preview to select it, then drag to move or pull a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other; the container centre pulls hardest, and Centre ↔ / Centre ↕ (C / V) centre the selection. Hold Alt to move freely. Arrow keys nudge 1 px (Shift: 10 px). The Edit panel under the preview shows X / Y / W / H, Visible, the element's text fields, "All screens" or "This screen only", Reset, and Undo / Redo (50 steps). Popups and overlays are editable too; the bottom ribbon is fixed. Click the logo to change the game name, and click the bottom ribbon to change credit and bet. Edits are saved in the config JSON (`layoutOverrides`).
+Click any element in the preview to select it, then drag to move or pull a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other; the container centre pulls hardest, and Centre ↔ / Centre ↕ (C / V) centre the selection. Hold Alt to move freely. Arrow keys nudge 1 px (Shift: 10 px). The Edit panel under the preview shows X / Y / W / H, Visible, the element's text fields, "All screens" or "This screen only", Reset, and Undo / Redo (50 steps). Popups and overlays are editable too; the bottom ribbon is fixed. Click the logo to change the game name, and click the bottom ribbon to change credit and bet. Edits are saved in the config JSON (`layoutOverrides` for landscape, `portraitOverrides` for portrait).
+
+Portrait: switch with Landscape / Portrait above the preview. Same setup and screens; logo band on top, full-width grid, side buttons in a row under it, then the bottom UI block. Portrait files end in `_portrait`; "Landscape and portrait" in the download dialog saves both in one ZIP. References: `references/portrait`. Design: architecture.md section 21.
 
 ## Checks
 

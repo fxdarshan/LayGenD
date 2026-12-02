@@ -218,6 +218,19 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | 17.4 | Multihold or split-grid with a top-centre logo | Grids start below the logo | Tested (templates) |
 | 17.5 | Manual edit of "grid" in a Multihold game | Moves the base game grid only; the free game grids are grid.0 to grid.3 and are edited on their own | Handled |
 
+## 18. Portrait (architecture 21)
+
+| # | Scenario | Expected | Status |
+|---|---|---|---|
+| 18.1 | Switching orientation | Same screens and texts; layout, canvas size and safe area change; selection cleared | Tested |
+| 18.2 | Manual edits made in landscape | Not applied in portrait, and the other way round | Tested |
+| 18.3 | Unknown orientation in imported JSON | Landscape | Tested |
+| 18.4 | 4 side buttons plus a win summary in portrait | One row, narrower buttons; warning only below 70% width | Handled |
+| 18.5 | Mascot on with a top-centre logo in portrait | No mascot (no room in the logo band) | Handled |
+| 18.6 | Export both orientations | One ZIP, portrait names end in `_portrait`; the editor stays in its orientation | Tested |
+| 18.7 | Every template and style in portrait | No errors or warnings | Tested |
+| 18.8 | Undo across an orientation switch | Orientation comes back with the setup | Handled |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |
