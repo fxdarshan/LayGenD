@@ -309,8 +309,9 @@ const DEFAULT_CONFIG = {
   styles: { bigWin: "plates", intro: "panel", outro: "panel", fgPanel: "count", fgRibbon: "message" },
   featureActive: { enabled: false, label: "FEATURE ACTIVE" },
   // architecture 24 (Darshan, 2026-12-02; ref64): after the trigger the player picks a feature; cards from the free games or a custom list
-  featureChoice: { enabled: false, title: "CHOOSE YOUR FEATURE", hint: "TAP A FEATURE TO PLAY", custom: false,
-    choices: [{ name: "15 Free Spins", description: "2x multiplier on every win" }, { name: "10 Free Spins", description: "Wild multipliers up to 5x" }, { name: "5 Free Spins", description: "Sticky wilds with 10x multiplier" }] },
+  // its own list of cards ("windows", Darshan 2026-12-02), 2 to 6, each with a title, a value line and a description
+  featureChoice: { enabled: false, title: "CHOOSE YOUR FEATURE", hint: "TAP A FEATURE TO PLAY",
+    choices: [{ name: "Free Spins", value: "15 FREE SPINS", description: "Choose a set of wild multipliers" }, { name: "Super Free Spins", value: "10 FREE SPINS", description: "Extra free spins and random starting level" }, { name: "Mystery Free Spins", value: "35 FREE SPINS", description: "Random free spins with 100x wild multiplier" }] },
   gameType: "standard",   // standard / multihold (2x2 free game grids) / splitGrid (two-grid bonus), architecture 20
   multihold: { activeGrids: 1 },
   splitGrid: { respins: 3 },
@@ -819,15 +820,15 @@ function retriggerElements(f) {
   ];
 }
 /* Choose your feature (architecture 24, ref64): framed panel, one card per choice, title on top and a hint below. No prices, no close button. */
+const MAX_CHOICES = 6;
 function choiceList() {
-  const C = cfg.featureChoice;
-  if (C.custom) return C.choices.slice(0, 4).map((c, i) => ({ title: c.name, value: "", desc: c.description, fields: [{ label: "Choice name", path: `featureChoice.choices.${i}.name` }, { label: "Description", path: `featureChoice.choices.${i}.description` }] }));
-  return cfg.freeGames.slice(0, 4).map(f => ({ title: f.name, value: `${f.spins} FREE SPINS`, desc: f.description, fields: fgFields(f, [{ label: "Spins", key: "spins", type: "number" }, { label: "Description", key: "description" }]) }));
+  return cfg.featureChoice.choices.slice(0, MAX_CHOICES).map((c, i) => ({ title: c.name, value: c.value, desc: c.description,
+    fields: [{ label: "Card title", path: `featureChoice.choices.${i}.name` }, { label: "Value line", path: `featureChoice.choices.${i}.value` }, { label: "Description", path: `featureChoice.choices.${i}.description` }] }));
 }
 function featureChoiceElements() {
   const a = overlayArea(), list = choiceList(), n = list.length, P = { parent: "choice" }, out = [];
-  const cols = PORTRAIT ? (n === 4 ? 2 : 1) : n, rows = Math.ceil(n / cols), gap = PORTRAIT ? 28 : 30, pad = PORTRAIT ? 34 : 40, titleH = PORTRAIT ? 120 : 100, hintH = PORTRAIT ? 80 : 64;
-  const maxCardW = PORTRAIT ? (cols === 1 ? 820 : 420) : 400, maxCardH = PORTRAIT ? (cols === 1 ? 300 : 520) : 560;
+  const cols = PORTRAIT ? (n <= 3 ? 1 : 2) : n, rows = Math.ceil(n / cols), gap = PORTRAIT ? 28 : 30, pad = PORTRAIT ? 34 : 40, titleH = PORTRAIT ? 120 : 100, hintH = PORTRAIT ? 80 : 64;
+  const maxCardW = PORTRAIT ? (cols === 1 ? 820 : 420) : 400, maxCardH = PORTRAIT ? (cols === 1 ? 300 : (rows > 2 ? 340 : 520)) : 560;
   const cw = Math.min(maxCardW, (a.w - pad * 2 - gap * (cols - 1)) / cols);
   const ch = Math.min(maxCardH, (a.h - titleH - hintH - pad - gap * (rows - 1)) / rows);
   const fw = Math.min(a.w, cw * cols + gap * (cols - 1) + pad * 2), fh = titleH + ch * rows + gap * (rows - 1) + hintH + pad * 0.5;
@@ -1349,7 +1350,7 @@ function screens() {
   }
   if (cfg.featureChoice.enabled) {
     if (choiceList().length >= 2) add("04", "feature-choice", null, "Choose your feature", {}, featureChoiceElements);
-    else warnings.add("The Choose your feature screen needs at least 2 choices: add a free game or use custom choices.");
+    else warnings.add("The Choose your feature screen needs at least 2 cards: add a card in the Choose your feature section.");
   }
   cfg.freeGames.forEach(f => {
     const fg = { mode: "freegame", feature: f, ribbon: cfg.styles.fgRibbon === "winAndSpins" ? { message: "WIN " + money(0), secondLine: `FREE SPINS LEFT ${f.spins}` } : { message: cfg.gameType === "splitGrid" ? "RESPINS" : "FREE SPINS" } };
@@ -1542,7 +1543,7 @@ function field(label, path, type = "text", opts = {}) {
 }
 /* Form sections are collapsible and only one is open at a time, so the form stays short (Darshan, 2026-12-01). */
 let openSection = "Grid";
-const formPick = { fg: 0, bg: 0, opt: 0, tier: 0 };   // which free game / bet group / option / tier the form shows
+const formPick = { fg: 0, bg: 0, opt: 0, tier: 0, choice: 0 };   // which free game / bet group / option / tier the form shows
 function fs(title, children, hint) {
   const f = document.createElement("details"); f.className = "sec"; f.open = openSection === title;
   const sm = document.createElement("summary"); sm.textContent = title; f.appendChild(sm);
@@ -1637,13 +1638,29 @@ function buildForm() {
   F.appendChild(fs("Free games and buy feature", [fgPick, ...fgFieldsEl,
     bNames.length ? field("Re-buy feature", "rebuyFeature", "select", { options: bNames }) : null,
     bNames.length >= BUY_MERGE_AT ? field("Buy popup title", "popupTitles.buyFeature") : null,
-    bNames.length ? field("Confirm popup title", "popupTitles.confirmBuy") : null,
-    field("Choose your feature screen", "featureChoice.enabled", "checkbox", { rebuildOnChange: true }),
-    cfg.featureChoice.enabled ? field("Choice screen title", "featureChoice.title") : null,
-    cfg.featureChoice.enabled ? field("Choice hint", "featureChoice.hint") : null,
-    cfg.featureChoice.enabled ? field("Custom choices (not the free games)", "featureChoice.custom", "checkbox", { rebuildOnChange: true }) : null,
-    cfg.featureChoice.enabled && cfg.featureChoice.custom ? field("Choices (name: description | ...)", "featureChoice.choices", "text", { fmt: v => v.map(c => `${c.name}: ${c.description}`).join(" | "), parse: v => v.split("|").map(x => x.trim()).filter(Boolean).slice(0, 4).map(x => { const i = x.indexOf(":"); return i < 0 ? { name: x, description: "" } : { name: x.slice(0, i).trim(), description: x.slice(i + 1).trim() }; }) }) : null
+    bNames.length ? field("Confirm popup title", "popupTitles.confirmBuy") : null
   ], "Side buttons: buy free game, buy super free game, then special / ante bets. 1 or 2 buyable free games: a priced button each. 3 or more: one BUY FEATURE / N OPTIONS button, a popup and a Confirm Buy per feature."));
+
+  // Choose your feature: its own category with its own cards ("windows"), Darshan 2026-12-02 (ref64)
+  const C = cfg.featureChoice, ci = formPick.choice, chEls = [];
+  const chPick = picker("Card", "choice", C.choices.map(c => c.name),
+    C.choices.length < MAX_CHOICES ? () => C.choices.push({ name: "Feature " + (C.choices.length + 1), value: "10 FREE SPINS", description: "Describe the feature" }) : null,
+    C.choices.length > 2 ? j => C.choices.splice(j, 1) : null);
+  if (C.choices[ci]) chEls.push(field("Card title", `featureChoice.choices.${ci}.name`, "text", { rebuildOnChange: true }), field("Value line", `featureChoice.choices.${ci}.value`, "text", { placeholder: "10 FREE SPINS" }), field("Description", `featureChoice.choices.${ci}.description`));
+  F.appendChild(fs("Choose your feature", [
+    field("Show the Choose your feature screen", "featureChoice.enabled", "checkbox"),
+    field("Screen title", "featureChoice.title"),
+    field("Hint under the cards", "featureChoice.hint"),
+    chPick, ...chEls
+  ], "The screen after the trigger where the player picks a feature. Cards: 2 to 6. Pick a card to edit it, or Add / Remove cards. You can also click a card on the screen."));
+
+  // Multiplier holders: their own category, one switch for every screen (Darshan 2026-12-02, ref63)
+  F.appendChild(fs("Multiplier holders (throwers, cannons, boxes)", [
+    field("Show on all screens", "multiplierHolders.enabled", "checkbox"),
+    (() => { const w = field("Holder look", "multiplierHolders.look", "select", { options: STYLE_OPTS.holders }); w.querySelectorAll("option").forEach(o => o.textContent = { heads: "Heads", cannons: "Cannons", boxes: "Boxes", plaques: "Plaques only" }[o.value]); return w; })(),
+    field("Number of holders (2-8)", "multiplierHolders.count", "number", { rebuildOnChange: true }),
+    field("Holder values", "multiplierHolders.values", "text", { fmt: () => holderValues().join(", "), parse: v => { const l = listParse(v).slice(0, 8); if (l.length >= 2) cfg.multiplierHolders.count = l.length; return l; }, rebuildOnChange: true })
+  ], "A row under the grid holding multipliers, like the chained heads in Hell Butcher. Shows on the base game, free games and every popup behind them."));
 
   // bet groups: pick a group, then pick one of its options
   const bgPick = picker("Bet group", "bg", cfg.betGroups.map(g => g.name),
@@ -1671,10 +1688,6 @@ function buildForm() {
     field("Backdrop label", "featureBackdrop.label"),
     field("Multiplier tube", "multiplierTube.enabled", "checkbox"),
     field("Tube values", "multiplierTube.values", "text", { fmt: v => v.join(", "), parse: listParse }),
-    field("Multiplier holders under the grid", "multiplierHolders.enabled", "checkbox"),
-    (() => { const w = field("Holder look", "multiplierHolders.look", "select", { options: STYLE_OPTS.holders }); w.querySelectorAll("option").forEach(o => o.textContent = { heads: "Heads", cannons: "Cannons", boxes: "Boxes", plaques: "Plaques only" }[o.value]); return w; })(),
-    field("Number of holders (2-8)", "multiplierHolders.count", "number", { rebuildOnChange: true }),
-    field("Holder values", "multiplierHolders.values", "text", { fmt: () => holderValues().join(", "), parse: v => { const l = listParse(v).slice(0, 8); if (l.length >= 2) cfg.multiplierHolders.count = l.length; return l; }, rebuildOnChange: true }),
     field("Win summary", "winSummary.enabled", "checkbox"),
     field("Summary rows (count:amount)", "winSummary.rows", "text", { fmt: v => v.map(r => `${r.count}:${r.amount}`).join(", "), parse: countAmtList })
   ]));
@@ -1758,9 +1771,9 @@ function normalise(c) {
   c.styles.fgPanel = pick(c.styles.fgPanel, STYLE_OPTS.fgPanel); c.styles.fgRibbon = pick(c.styles.fgRibbon, STYLE_OPTS.fgRibbon);
   (c.freeGames || []).forEach(f => { f.featureCard = !!f.featureCard; f.cardLines = (Array.isArray(f.cardLines) ? f.cardLines : []).map(String).filter(l => l.trim()).slice(0, 6); if (typeof f.outroTitle !== "string") f.outroTitle = "";
     if (typeof f.retrigger !== "boolean") f.retrigger = true; f.retriggerSpins = Math.round(clamp(f.retriggerSpins, 1, 999, 10)); if (typeof f.retriggerLabel !== "string" || !f.retriggerLabel.trim()) f.retriggerLabel = "FREE SPINS"; });
-  { const C = c.featureChoice; C.enabled = !!C.enabled; C.custom = !!C.custom;
+  { const C = c.featureChoice; C.enabled = !!C.enabled; delete C.custom;
     if (typeof C.title !== "string" || !C.title.trim()) C.title = DEFAULT_CONFIG.featureChoice.title; if (typeof C.hint !== "string") C.hint = DEFAULT_CONFIG.featureChoice.hint;
-    C.choices = cut((Array.isArray(C.choices) ? C.choices : []).filter(x => x && typeof x === "object").map(x => ({ name: String(x.name || "Choice"), description: String(x.description || "") })), 4, "feature choices"); }
+    C.choices = cut((Array.isArray(C.choices) ? C.choices : []).filter(x => x && typeof x === "object").map(x => ({ name: String(x.name || "Choice"), value: x.value == null ? "" : String(x.value), description: String(x.description || "") })), MAX_CHOICES, "feature choice cards"); }
   ["buyFeature", "confirmBuy"].forEach(k => { if (typeof c.popupTitles[k] !== "string" || !c.popupTitles[k].trim()) c.popupTitles[k] = DEFAULT_CONFIG.popupTitles[k]; });
   const ov = O => { O = O && typeof O === "object" ? O : {}; return { all: O.all && typeof O.all === "object" ? O.all : {}, screens: O.screens && typeof O.screens === "object" ? O.screens : {} }; };
   c.layoutOverrides = ov(c.layoutOverrides); c.portraitOverrides = ov(c.portraitOverrides);

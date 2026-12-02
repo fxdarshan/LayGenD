@@ -330,6 +330,14 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Buy rule: 1-2 buyables a priced button each, 3+ one Buy Feature button and popup | Done |
 | Tests updated for the new rule and templates; all three suites pass | Done |
 
+## Phase 19: Own form sections for the choice screen and holders (Done, 2026-12-02)
+
+| Task | Status |
+|---|---|
+| "Choose your feature" section with its own cards (Add / Remove, 2 to 6) | Done |
+| "Multiplier holders (throwers, cannons, boxes)" section with one switch | Done |
+| Checks updated; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

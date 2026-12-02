@@ -796,3 +796,10 @@ Darshan: "there is much confusion as there are so many options/templates. please
 
 - **Templates:** the dropdown ("Start from a grid size…") lists only 3x3, 4x4, 5x3, 5x5, 6x6. Each loads the default game on that grid. All game setups, game types, styles, holders and the choice screen templates are gone; those are set in the form sections. 4x4 is a new grid type; Grid > Type still offers every size.
 - **Buy rule:** side panel order is buy free game, buy super free game, then special / ante bets. 1 or 2 buyable free games get a priced button each and a side Confirm Buy plate. 3 or more merge into one BUY FEATURE / N OPTIONS button with the Buy Feature popup and a Confirm Buy popup per feature. The panel follows any change to the free game list (add, remove, buyable on/off) at once. Replaces the 2026-12-01 "always popup for 2" rule.
+
+## 26. Own categories for the choice screen and the holders (Darshan, 2026-12-02)
+
+Darshan: "tell me how to edit it? add a category for this to edit. give me options to add more windows to select from. just like the colored ref attached. where is the option to add multiplier thrower/cannon boxes in the bottom. add it as a category where I can switch it on for all windows."
+
+- **Choose your feature** is its own form section: Show the screen, Screen title, Hint under the cards, then a Card picker with Add / Remove and Card title, Value line, Description for the picked card. The cards are their own list (`featureChoice.choices[{name, value, description}]`), 2 to 6, no longer taken from the free games; the "custom choices" switch is gone. Portrait: 1 to 3 cards in a column, 4 to 6 in two columns.
+- **Multiplier holders (throwers, cannons, boxes)** is its own form section, moved out of Optional elements: Show on all screens, Holder look, Number of holders, Holder values.

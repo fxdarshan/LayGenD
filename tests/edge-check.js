@@ -371,33 +371,43 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
 
   // Choose your feature screen (architecture 24, edge-cases 22)
   const FC = await page.evaluate(() => {
-    const L = LayGenD, bad = [], fg = n => Array.from({ length: n }, (_, i) => ({ name: 'Feature ' + (i + 1) + ' with a long name', spins: 10 + i, description: 'A long description of what happens in this feature, with multipliers and wilds', buyable: true }));
+    const L = LayGenD, bad = [], ch = n => Array.from({ length: n }, (_, i) => ({ name: 'Feature ' + (i + 1) + ' with a long name', value: (10 + i) + ' FREE SPINS', description: 'A long description of what happens in this feature, with multipliers and wilds' }));
     for (const orientation of ['landscape', 'portrait'])
-      for (const n of [2, 3, 4, 5])
-        for (const custom of [false, true]) {
-          L.loadConfig({ orientation, freeGames: fg(n), featureChoice: { enabled: true, custom, choices: fg(n).map(f => ({ name: f.name, description: f.description })) } });
-          const tag = [orientation, n, custom].join('/'), list = L.screens(), i = list.findIndex(s => s.key === '04_feature-choice');
+      for (const n of [2, 3, 4, 5, 6, 7]) {
+          L.loadConfig({ orientation, featureChoice: { enabled: true, choices: ch(n) } });
+          const tag = [orientation, n].join('/'), list = L.screens(), i = list.findIndex(s => s.key === '04_feature-choice');
           if (i < 0) { bad.push(tag + ' no screen'); continue; }
           if (i > list.findIndex(s => s.key.startsWith('04_freegame-intro'))) bad.push(tag + ' choice comes after the intro');
           const ov = L.sceneBoxes('04_feature-choice').overlay, cards = ov.filter(e => e.id.startsWith('choice.card.'));
-          if (cards.length !== Math.min(4, n)) bad.push(`${tag} ${cards.length} cards`);
+          if (cards.length !== Math.min(6, n)) bad.push(`${tag} ${cards.length} cards`);
           for (const e of ov) if (e.x < -0.5 || e.y < -0.5 || e.x + e.w > L.SAFE_W + 0.5 || e.y + e.h > L.RIBBON.y + 0.5) bad.push(`${tag} ${e.id} leaves the play area`);
           for (let a = 0; a < cards.length; a++) for (let b = a + 1; b < cards.length; b++) { const A = cards[a], B = cards[b]; if (A.x < B.x + B.w && B.x < A.x + A.w && A.y < B.y + B.h && B.y < A.y + A.h) bad.push(`${tag} cards ${a} and ${b} overlap`); }
           const fr = ov.find(e => e.id === 'choice');
           for (const e of ov) if (e !== fr && (e.x < fr.x - 0.5 || e.y < fr.y - 0.5 || e.x + e.w > fr.x + fr.w + 0.5 || e.y + e.h > fr.y + fr.h + 0.5)) bad.push(`${tag} ${e.id} outside the frame`);
+          if (cards.some(c => c.fields.length !== 3)) bad.push(tag + ' cards need title, value and description fields');
           if (L.errors().length) bad.push(tag + ' errors ' + L.errors());
         }
-    L.loadConfig({ freeGames: fg(1), featureChoice: { enabled: true } });
-    const one = !L.screens().some(s => s.key === '04_feature-choice') && L.warnings().some(w => /at least 2 choices/.test(w));
+    L.loadConfig({ featureChoice: { enabled: true, choices: ch(1) } });
+    const one = !L.screens().some(s => s.key === '04_feature-choice') && L.warnings().some(w => /at least 2 cards/.test(w));
     L.loadConfig({ featureChoice: { enabled: false } }); const off = !L.screens().some(s => s.key === '04_feature-choice');
+    L.loadConfig({ freeGames: [{ name: 'Only One', spins: 10, priceMultiplier: 100, buyable: true }], featureChoice: { enabled: true } }); const indep = L.screens().some(s => s.key === '04_feature-choice');
     L.loadConfig({ featureChoice: { enabled: true, title: '  ', choices: [1, null, { name: 'X' }] } }); const C = L.config.featureChoice;
     L.loadConfig({});
-    return { bad: bad.slice(0, 10), nBad: bad.length, one, off, title: C.title, ch: C.choices.length };
+    return { bad: bad.slice(0, 10), nBad: bad.length, one, off, indep, title: C.title, ch: C.choices.length };
   });
   check(FC.nBad === 0, `choice screen: cards fit, sit in the frame, come before the intro (${FC.nBad}): ` + FC.bad.join(' | '));
-  check(FC.one, 'one free game: no choice screen, a warning instead');
+  check(FC.one, 'one card: no choice screen, a warning instead');
+  check(FC.indep, 'choice cards are their own list, not tied to the free games');
   check(FC.off, 'choice screen only when turned on');
   check(FC.title === 'CHOOSE YOUR FEATURE' && FC.ch === 1, 'empty title and bad choices are cleaned up ' + JSON.stringify(FC));
+
+  const sections = await page.evaluate(() => [...document.querySelectorAll('#form details.sec > summary')].map(x => x.textContent));
+  check(sections.includes('Choose your feature') && sections.includes('Multiplier holders (throwers, cannons, boxes)'), 'own categories for the choice screen and the holders: ' + sections.join(' / '));
+  await page.evaluate(() => { const d = [...document.querySelectorAll('#form details.sec')].find(d => d.querySelector('summary').textContent === 'Choose your feature'); d.open = true; });
+  const nb0 = await page.evaluate(() => LayGenD.config.featureChoice.choices.length);
+  await page.locator('#form details.sec[open] .pick button', { hasText: 'Add' }).click(); await page.waitForTimeout(200);
+  check(await page.evaluate(() => LayGenD.config.featureChoice.choices.length) === nb0 + 1, 'Add puts a new card on the choice screen');
+  await page.evaluate(() => LayGenD.loadConfig({}));
 
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {

@@ -269,10 +269,10 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 
 | Case | Handling | Check |
 |---|---|---|
-| Only 1 free game and no custom choices | No screen; warning asks for 2 or more choices | edge-check |
-| More than 4 free games or choices | First 4 shown; extra custom choices cut with a note | edge-check |
+| Only 1 card | No screen; warning asks for 2 or more cards | edge-check |
+| More than 6 cards in an import | First 6 kept, with a note; Add stops at 6, Remove stops at 2 | edge-check |
 | Long names and descriptions | Text wraps and shrinks inside each card | edge-check |
-| Portrait | 1 to 3 wide cards in a column; 4 in a 2x2 grid | edge-check |
+| Portrait | 1 to 3 wide cards in a column; 4 to 6 in two columns | edge-check |
 | Empty title, damaged choices in an import | Title back to default; bad entries dropped | edge-check |
 | Empty logo text | Back to "Game Logo" | manual |
 

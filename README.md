@@ -14,8 +14,8 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 - Right: the screen list (an icon and bold name per screen), the Landscape / Portrait switch, live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
 - Templates: only grid sizes 3x3, 4x4, 5x3, 5x5, 6x6 (Darshan, 2026-12-02). Everything else is set in the form sections (Grid has more sizes, Game type, Screen styles, Optional elements).
 - Logo text: Logo and mascot > Logo text (game name).
-- Choose your feature screen (Free games and buy feature): after the trigger the player picks a feature from 2 to 4 cards (the free games, or your own list).
-- Multiplier holders (Optional elements): a row of heads, cannons, boxes or plain plaques under the grid holding multipliers (2 to 8, values editable), like Hell Butcher.
+- Choose your feature (own section): after the trigger the player picks a feature from 2 to 6 cards; Add / Remove cards and edit each card's title, value line and description.
+- Multiplier holders (own section, "Show on all screens"): a row of heads, cannons, boxes or plain plaques under the grid holding multipliers (2 to 8, values editable), like Hell Butcher.
 - Projects (📁 button at the top): create, name, open, duplicate and delete projects. Each one saves automatically in your own browser. To share one, use Export project file and send the `.laygend.json` file; a teammate opens it with Import project file.
 
 ## What it produces
