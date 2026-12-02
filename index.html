@@ -101,6 +101,18 @@
   #expList code { color:var(--muted); font-size:11px; margin-left:auto; }
   #exportDlg .row label { margin:0; color:var(--text); gap:6px; }
   #exportDlg .row select, #exportDlg .row input[type=number] { width:auto; }
+  dialog#projDlg { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:18px 22px; width:min(680px, 94vw); }
+  dialog#projDlg::backdrop { background:rgba(0,0,0,.6); }
+  #projList { max-height:50vh; overflow:auto; border:1px solid var(--line); border-radius:8px; margin:10px 0; }
+  #projList .pr { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); }
+  #projList .pr:last-child { border-bottom:0; }
+  #projList .pr.cur { background:var(--panel2); }
+  #projList .pr .nm { flex:1; min-width:0; }
+  #projList .pr .nm b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #projList .pr .nm small { color:var(--muted); }
+  #projList .pr button.danger { color:var(--err); }
+  #btnProjects { max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #projSaved { color:var(--muted); font-size:12px; }
   dialog#help { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:18px 22px; max-width:560px; }
   dialog#help::backdrop { background:rgba(0,0,0,.6); }
   dialog#help table { border-collapse:collapse; width:100%; }
@@ -116,6 +128,8 @@
 <body>
 <header>
   <h1><span class="logo" aria-hidden="true"></span>LayGenD</h1>
+  <button id="btnProjects" class="ghost" title="Your saved projects">📁 <span id="projName">Untitled project</span></button>
+  <span id="projSaved"></span>
   <span class="sub" id="subTitle">Slot mockup generator · 2500 × 999 · safe area 1777 × 999</span>
   <span class="spacer"></span>
   <button id="btnProblems" class="ghost badge" title="Show warnings and errors"><span>Problems</span><span id="probCount" class="n ok">0</span></button>
@@ -188,6 +202,22 @@
   <div id="expList"></div>
   <p class="hint">Saved as one ZIP with the config JSON inside, so the mockup can be re-imported exactly.</p>
   <div class="row" style="justify-content:flex-end"><button id="expCancel" type="button">Cancel</button><button id="expGo" type="button" class="primary">Download</button></div>
+</dialog>
+<dialog id="projDlg" aria-label="Projects">
+  <h3 style="margin-top:0">Projects</h3>
+  <div class="row" style="align-items:center">
+    <label style="flex:1">Project name <input type="text" id="projRename" placeholder="Project name"></label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="projNew" type="button" class="primary">+ New project</button>
+    <button id="projDup" type="button">Duplicate</button>
+    <button id="projExport" type="button">Export project file</button>
+    <button id="projImport" type="button">Import project file</button>
+    <input type="file" id="projFile" accept=".json,application/json" hidden>
+  </div>
+  <div id="projList"></div>
+  <p class="hint" id="projNote">Projects save automatically in this browser. To share one, export its file and send it; your teammate imports it.</p>
+  <div class="row" style="justify-content:flex-end"><button id="projClose" type="button">Close</button></div>
 </dialog>
 <dialog id="help" aria-label="Keyboard shortcuts">
   <h3 style="margin-top:0">Keyboard shortcuts</h3>
@@ -1818,18 +1848,84 @@ $("#expGo").onclick = async () => {
   else downloadAll(ids, both);
 };
 /* Autosave (ux-improvements 9): the setup is kept in this viewer's own browser only. */
-const AUTOSAVE_KEY = "laygend.autosave.v1";
-let autosaveTimer = 0;
-function autosave() { clearTimeout(autosaveTimer); autosaveTimer = setTimeout(() => { try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(cfg)); } catch (e) { /* storage unavailable: nothing to do */ } }, 400); }
-function restoreAutosave() {
-  let saved = null;
-  try { saved = localStorage.getItem(AUTOSAVE_KEY); } catch (e) { return; }
-  if (!saved) return;
-  try { cfg = normalise(deepMerge(DEFAULT_CONFIG, JSON.parse(saved))); setOrientation(cfg.orientation); } catch (e) { return; }
-  const n = $("#notice"); n.hidden = false; n.className = ""; n.textContent = "Restored your last setup from this browser. ";
-  const fresh = btn("Start fresh", () => { try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {} loadConfig(DEFAULT_CONFIG); n.hidden = true; });
-  n.appendChild(fresh);
+/* Saved projects (architecture 22): kept in this browser, saved automatically. */
+const AUTOSAVE_KEY = "laygend.autosave.v1", PROJECTS_KEY = "laygend.projects.v1";
+let projects = { current: null, list: [] }, storageOk = true, autosaveTimer = 0;
+const newId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const curProject = () => projects.list.find(p => p.id === projects.current);
+function storeProjects() { try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); storageOk = true; } catch (e) { storageOk = false; } }
+function autosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => { const p = curProject(); if (!p) return; p.cfg = clone(cfg); p.updated = Date.now(); storeProjects(); showSaved(); }, 400);
 }
+function showSaved() { const el = $("#projSaved"); if (el) el.textContent = storageOk ? "Saved" : "Not saved: this browser blocks storage"; }
+function showProjectName() { const p = curProject(); $("#projName").textContent = p ? p.name : "Untitled project"; }
+function uniqueName(base) { const used = new Set(projects.list.map(p => p.name)); if (!used.has(base)) return base; let n = 2; while (used.has(`${base} (${n})`)) n++; return `${base} (${n})`; }
+function addProject(name, config) { const p = { id: newId(), name: uniqueName(name), updated: Date.now(), cfg: clone(config) }; projects.list.push(p); return p; }
+/* Open a project: its setup replaces the current one; undo starts again. */
+function openProject(id) {
+  clearTimeout(autosaveTimer); const p = projects.list.find(p => p.id === id); if (!p) return;
+  const cur = curProject(); if (cur && cur.id !== id) { cur.cfg = clone(cfg); }
+  projects.current = id; storeProjects();
+  normalise.loading = true; try { cfg = normalise(deepMerge(DEFAULT_CONFIG, p.cfg)); } finally { normalise.loading = false; }
+  undoStack = []; redoStack = []; lastCommitted = null; selectedId = null;
+  buildForm(); refresh(); checkpoint(); showProjectName(); showSaved();
+}
+function restoreAutosave() {
+  let raw = null, old = null;
+  try { raw = localStorage.getItem(PROJECTS_KEY); old = localStorage.getItem(AUTOSAVE_KEY); } catch (e) { storageOk = false; }
+  try { if (raw) { const v = JSON.parse(raw); if (v && Array.isArray(v.list)) projects = { current: v.current, list: v.list.filter(p => p && p.id && p.cfg) }; } } catch (e) { /* damaged: start a new list */ }
+  if (!projects.list.length) {   // first run: the old single autosave becomes the first project
+    let first = clone(DEFAULT_CONFIG); try { if (old) first = deepMerge(DEFAULT_CONFIG, JSON.parse(old)); } catch (e) {}
+    projects.current = addProject(old ? "My first project" : "Untitled project", first).id; storeProjects();
+  }
+  if (!curProject()) projects.current = projects.list[0].id;
+  const p = curProject();
+  try { cfg = normalise(deepMerge(DEFAULT_CONFIG, p.cfg)); setOrientation(cfg.orientation); } catch (e) { cfg = clone(DEFAULT_CONFIG); }
+  showProjectName(); showSaved();
+}
+function fmtTime(t) { try { return new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return ""; } }
+function renderProjects() {
+  const box = $("#projList"); box.innerHTML = "";
+  $("#projRename").value = curProject() ? curProject().name : "";
+  $("#projNote").textContent = storageOk ? "Projects save automatically in this browser. To share one, export its file and send it; your teammate imports it."
+    : "This browser blocks storage (private window?), so projects last only until the page closes. Export a project file to keep it.";
+  [...projects.list].sort((a, b) => b.updated - a.updated).forEach(p => {
+    const row = document.createElement("div"); row.className = "pr" + (p.id === projects.current ? " cur" : ""); row.dataset.id = p.id;
+    const c = p.cfg || {}, nm = document.createElement("div"); nm.className = "nm";
+    const b = document.createElement("b"); b.textContent = p.name;
+    const sm = document.createElement("small"); sm.textContent = `${c.orientation === "portrait" ? "Portrait" : "Landscape"} · ${(c.freeGames || []).length} free game${(c.freeGames || []).length === 1 ? "" : "s"} · saved ${fmtTime(p.updated)}${p.id === projects.current ? " · open now" : ""}`;
+    nm.append(b, sm); row.appendChild(nm);
+    if (p.id !== projects.current) row.appendChild(btn("Open", () => { openProject(p.id); renderProjects(); }));
+    row.appendChild(btn("Duplicate", () => { if (p.id === projects.current) p.cfg = clone(cfg); addProject(p.name + " copy", p.cfg); storeProjects(); renderProjects(); }));
+    if (projects.list.length > 1) {
+      const del = btn("Delete", () => {
+        if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "Delete for good?"; return; }
+        projects.list = projects.list.filter(q => q.id !== p.id);
+        if (p.id === projects.current) openProject(projects.list.sort((a, b) => b.updated - a.updated)[0].id); else storeProjects();
+        renderProjects();
+      }, "danger");
+      row.appendChild(del);
+    }
+    box.appendChild(row);
+  });
+}
+$("#btnProjects").onclick = () => { renderProjects(); $("#projDlg").showModal(); };
+$("#projClose").onclick = () => $("#projDlg").close();
+$("#projRename").addEventListener("input", () => { const p = curProject(); const v = $("#projRename").value.trim(); if (p && v) { p.name = v; storeProjects(); showProjectName(); const r = document.querySelector(`#projList .pr[data-id="${p.id}"] b`); if (r) r.textContent = v; } });
+$("#projNew").onclick = () => { const p = curProject(); if (p) p.cfg = clone(cfg); openProject(addProject("Untitled project", DEFAULT_CONFIG).id); renderProjects(); $("#projRename").select(); };
+$("#projDup").onclick = () => { const p = curProject(); openProject(addProject((p ? p.name : "Project") + " copy", cfg).id); renderProjects(); };
+$("#projExport").onclick = () => { const p = curProject(), name = p ? p.name : "project"; saveBlob(new Blob([JSON.stringify({ laygendProject: 1, name, config: cfg }, null, 2)], { type: "application/json" }), slug(name) + ".laygend.json"); };
+$("#projImport").onclick = () => $("#projFile").click();
+$("#projFile").onchange = async () => {
+  const f = $("#projFile").files[0]; $("#projFile").value = ""; if (!f) return;
+  try {
+    const v = JSON.parse(await f.text()), isProj = v && v.laygendProject && v.config;
+    const conf = isProj ? v.config : v, name = isProj && v.name ? String(v.name) : String(conf.gameName || f.name.replace(/\.(laygend\.)?json$/i, ""));
+    const p = addProject(name, deepMerge(DEFAULT_CONFIG, conf)); openProject(p.id); renderProjects();
+    notice(`Imported the project "${p.name}".`);
+  } catch (e) { notice("Could not read that project file: " + e.message, true); }
+};
 
 // expose for automated checks
 /* =========================================================================
@@ -2133,7 +2229,7 @@ function sceneBoxes(key) {
   const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent, fields: (e.fields || []).map(f => ({ label: f.label, path: f.path })) });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
-window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors] };
+window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors], projects: { list: () => projects.list.map(p => ({ id: p.id, name: p.name })), get current() { return projects.current; }, open: openProject } };
 restoreAutosave(); buildForm(); refresh(); checkpoint();
 </script>
 </body>

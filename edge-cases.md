@@ -240,6 +240,19 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | 18.7 | Every template and style in portrait | No errors or warnings | Tested |
 | 18.8 | Undo across an orientation switch | Orientation comes back with the setup | Handled |
 
+## 20. Saved projects (architecture 22)
+
+| Case | Handling | Check |
+|---|---|---|
+| Old single autosave from before projects | Becomes "My first project" on first load | edge-check |
+| Damaged project storage | Ignored; a new project opens | edge-check |
+| Browser blocks storage (private window) | Projects last until the page closes; the dialog says so and suggests Export project file | manual |
+| Two projects with the same name (import, duplicate) | Second gets " (2)", " copy" | edge-check |
+| Plain config JSON imported as a project | Accepted; named after its game name | edge-check |
+| Broken project file | Message shown, nothing added | edge-check |
+| Delete by mistake | Two clicks needed ("Delete for good?"); the last project cannot be deleted | editor-check |
+| Switching projects | Undo history starts again for the opened project | editor-check |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

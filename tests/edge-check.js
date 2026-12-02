@@ -307,6 +307,37 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(await page.evaluate(() => LayGenD.W === 2500 && !LayGenD.portrait), 'export in both orientations leaves the current orientation as it was');
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+    const pp = await ctx.newPage(); pp.on('pageerror', e => errs.push('projects: ' + e.message));
+    const url = 'file://' + path.resolve(__dirname, '../index.html');
+    await pp.goto(url);
+    await pp.evaluate(() => { localStorage.clear(); localStorage.setItem('laygend.autosave.v1', JSON.stringify({ gameName: 'Old Save' })); });
+    await pp.reload(); await pp.waitForTimeout(300);
+    const mig = await pp.evaluate(() => ({ n: LayGenD.projects.list().map(p => p.name), g: LayGenD.config.gameName }));
+    check(mig.n.length === 1 && mig.n[0] === 'My first project' && mig.g === 'Old Save', 'old single autosave becomes "My first project" ' + JSON.stringify(mig));
+    await pp.evaluate(() => localStorage.setItem('laygend.projects.v1', '{not json'));
+    await pp.reload(); await pp.waitForTimeout(300);
+    check(await pp.evaluate(() => LayGenD.projects.list().length === 1 && !!LayGenD.config), 'damaged project storage still opens a project');
+    await pp.evaluate(() => LayGenD.loadConfig({ gameName: 'Export Me', orientation: 'portrait' })); await pp.waitForTimeout(600);
+    await pp.click('#btnProjects'); await pp.fill('#projRename', 'Export Me'); 
+    const [pd] = await Promise.all([pp.waitForEvent('download'), pp.click('#projExport')]);
+    check(pd.suggestedFilename() === 'export-me.laygend.json', 'project file name: ' + pd.suggestedFilename());
+    const file = await pd.path(), body = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+    check(body.laygendProject === 1 && body.name === 'Export Me' && body.config.gameName === 'Export Me', 'project file holds its name and setup');
+    await pp.setInputFiles('#projFile', file); await pp.waitForTimeout(400);
+    const imp = await pp.evaluate(() => ({ n: LayGenD.projects.list().map(p => p.name), cur: LayGenD.projects.list().find(p => p.id === LayGenD.projects.current).name, o: LayGenD.config.orientation }));
+    check(imp.n.length === 2 && imp.cur === 'Export Me (2)' && imp.o === 'portrait', 'import adds a new project with a unique name and opens it ' + JSON.stringify(imp));
+    const plain = path.join(require('os').tmpdir(), 'plain-config.json'); require('fs').writeFileSync(plain, JSON.stringify({ gameName: 'Plain Config' }));
+    await pp.setInputFiles('#projFile', plain); await pp.waitForTimeout(400);
+    check(await pp.evaluate(() => LayGenD.config.gameName === 'Plain Config' && LayGenD.projects.list().length === 3), 'a plain config file imports as a project too');
+    const bad = path.join(require('os').tmpdir(), 'bad.laygend.json'); require('fs').writeFileSync(bad, 'nope');
+    await pp.setInputFiles('#projFile', bad); await pp.waitForTimeout(300);
+    check(await pp.evaluate(() => LayGenD.projects.list().length === 3 && /Could not read/.test(document.querySelector('#notice').textContent)), 'a broken file shows a message and adds nothing');
+    await ctx.close();
+  }
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);

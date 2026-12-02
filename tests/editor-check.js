@@ -233,8 +233,24 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   await page.evaluate(() => { LayGenD.loadConfig({ gameName: 'Autosave Test' }); }); await page.waitForTimeout(700);
   await page.reload(); await settle(); await page.waitForTimeout(300);
   check(await page.evaluate(() => LayGenD.config.gameName) === 'Autosave Test', 'autosave restores the last setup after a reload');
-  await page.locator('#notice button', { hasText: 'Start fresh' }).click(); await settle();
-  check(await page.evaluate(() => LayGenD.config.gameName) === 'Game Logo', 'Start fresh returns to the defaults');
+  // saved projects (architecture 22)
+  await page.click('#btnProjects'); await settle();
+  check(await page.evaluate(() => document.querySelector('#projDlg').open), 'project button opens the Projects dialog');
+  await page.fill('#projRename', 'Wolf Night'); await settle();
+  check(await page.evaluate(() => document.querySelector('#projName').textContent) === 'Wolf Night', 'renaming shows the new name in the header');
+  await page.click('#projNew'); await settle();
+  check(await page.evaluate(() => LayGenD.config.gameName) === 'Game Logo', 'New project starts from the defaults');
+  check(await page.evaluate(() => LayGenD.projects.list().length) === 2, 'New project adds a second project');
+  check(await page.evaluate(() => LayGenD.editor.undoDepth()) === 0, 'opening a project starts a fresh undo history');
+  await page.locator('#projList .pr', { hasText: 'Wolf Night' }).locator('button', { hasText: 'Open' }).click(); await settle();
+  check(await page.evaluate(() => LayGenD.config.gameName) === 'Autosave Test', 'Open switches back to the saved project');
+  await page.locator('#projList .pr', { hasText: 'Untitled project' }).locator('button', { hasText: 'Delete' }).click();
+  check(await page.evaluate(() => LayGenD.projects.list().length) === 2, 'first Delete click only asks to confirm');
+  await page.locator('#projList .pr', { hasText: 'Untitled project' }).locator('button', { hasText: 'Delete for good?' }).click(); await settle();
+  check(await page.evaluate(() => LayGenD.projects.list().length) === 1, 'second Delete click removes the project');
+  await page.click('#projClose'); await page.waitForTimeout(700);
+  await page.reload(); await settle(); await page.waitForTimeout(300);
+  check(await page.evaluate(() => document.querySelector('#projName').textContent) === 'Wolf Night' && await page.evaluate(() => LayGenD.config.gameName) === 'Autosave Test', 'the open project and its name survive a reload');
 
   // 18. reset button on adjusted elements (Darshan, 2026-12-01)
   await load({}); await show('01_base');

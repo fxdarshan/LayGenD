@@ -289,6 +289,18 @@ Darshan shared 42 portrait references and gave the go: 999 x 2500 canvas, 999 x 
 | `_portrait` file names; export both orientations in one ZIP | Done |
 | Checks in `tests/edge-check.js`; all three suites pass | Done |
 
+## Phase 15: Saved projects (Done, 2026-12-02)
+
+Darshan asked to create projects and save them for later (architecture 22).
+
+| Task | Status |
+|---|---|
+| 📁 project button in the header with the open project's name and a "Saved" mark | Done |
+| Projects dialog: rename, New, Duplicate, Open, two-click Delete | Done |
+| Autosave into the open project; old single autosave migrates to "My first project" | Done |
+| Export / Import project file (`name.laygend.json`) to share with the team | Done |
+| Checks in `tests/editor-check.js` and `tests/edge-check.js`; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

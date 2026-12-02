@@ -748,3 +748,16 @@ Elements are laid out in safe area coordinates in both orientations; drawing shi
 - File names in portrait end in `_portrait` (for example `game-logo_01_base_portrait.png`). The export dialog has "Landscape and portrait" to put both sets in one ZIP.
 - `tests/edge-check.js` checks the portrait geometry, the 999 x 2500 export, the row of side buttons, popups inside the safe area, every template and every style with no problems in portrait, per-orientation edits, the toolbar switch and the two-orientation ZIP.
 
+## 22. Saved projects (Darshan, 2026-12-02) — built
+
+Darshan: "Can I create new projects and save them for later? ... It would be great to have it."
+
+- **What a project is:** a name plus one full setup (the config JSON, including both orientations' manual edits).
+- **Where it is kept:** in the viewer's own browser (localStorage key `laygend.projects.v1`), like the old single autosave. Nothing is sent anywhere. A shared list on the team link is possible later (decision card, 2026-12-02).
+- **Saving:** automatic. Every change is saved into the open project after a short pause; the header shows the project name and "Saved".
+- **Projects dialog** (header button with the project name): rename the open project; New project (defaults); Duplicate; Open, Duplicate or Delete any project in the list (Delete asks again inline); list shows name, orientation, number of free games and last saved time, newest first.
+- **Sharing:** "Export project" saves `name.laygend.json` (`{ laygendProject: 1, name, config }`); "Import project" adds it as a new project. A plain config JSON also imports (named after the game name).
+- **First run:** the old autosave (`laygend.autosave.v1`) becomes the first project; with nothing saved, a project "Untitled project" starts from the defaults.
+- **Switching projects** clears undo / redo and the selection.
+- **Storage blocked** (private window): projects work for the session and the dialog says they cannot be kept.
+
