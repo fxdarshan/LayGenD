@@ -301,6 +301,18 @@ Darshan asked to create projects and save them for later (architecture 22).
 | Export / Import project file (`name.laygend.json`) to share with the team | Done |
 | Checks in `tests/editor-check.js` and `tests/edge-check.js`; all three suites pass | Done |
 
+## Phase 16: Multiplier holders row (Done, 2026-12-02)
+
+Darshan: a provision for heads, cannons or boxes holding multipliers under the grid, with a template (architecture 23, refs ref63 and pref43).
+
+| Task | Status |
+|---|---|
+| Config, form fields (on/off, look, count, values) | Done |
+| Row under the grid in landscape and portrait; base game and free games; game types | Done |
+| Each holder editable on its own; row moves as one | Done |
+| Template "Multiplier holders 6x6 (Hell Butcher style)" | Done |
+| Checks in `tests/edge-check.js`; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

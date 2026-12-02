@@ -253,6 +253,17 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | Delete by mistake | Two clicks needed ("Delete for good?"); the last project cannot be deleted | editor-check |
 | Switching projects | Undo history starts again for the opened project | editor-check |
 
+## 21. Multiplier holders (architecture 23)
+
+| Case | Handling | Check |
+|---|---|---|
+| Fewer values than holders | Missing values double the last one (3x, 5x, 10x, 20x ...) | edge-check |
+| More than 8 holders or values | Capped at 8 with a note | edge-check |
+| Unknown look in an imported file | Falls back to Heads | edge-check |
+| Small grids (3x3), wide grids, 8x8, variable grid, tube, jackpots | Row stays under the grid, above the bottom UI, clear of side buttons, logo and mascot | edge-check |
+| Multihold / Split-grid free games | Grids end where the row starts | edge-check |
+| Portrait | Row sits between the grid and the side button row | edge-check |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

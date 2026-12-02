@@ -762,7 +762,7 @@ Darshan: "Can I create new projects and save them for later? ... It would be gre
 - **Storage blocked** (private window): projects work for the session and the dialog says they cannot be kept.
 
 
-## 23. Multiplier holders row (Darshan, 2026-12-02) — plan, waiting for OK
+## 23. Multiplier holders row (Darshan, 2026-12-02) — built
 
 Darshan: "add something for special cases or games to add something at the bottom like cannons to throw multipliers or boxes which contain multipliers ... in the game hell butcher there is line of people (heads) chained and holding multipliers on board on their chests. I need a provision for this. add a template for this"
 References: `references/ref63_hell-butcher_multiplier-holders.png` (landscape), `references/portrait/pref43_hell-butcher_multiplier-holders.png` (portrait).
@@ -770,7 +770,8 @@ References: `references/ref63_hell-butcher_multiplier-holders.png` (landscape), 
 - **What:** an optional row of holders directly under the grid. Each holder is a grey placeholder figure with a value plaque under it (like the 2x 4x 8x 16x boards in Hell Butcher). The top of the figures overlaps the bottom grid row slightly, as in the reference.
 - **Settings (Optional elements > Multiplier holders):** on/off; number of holders 2 to 8 (default 4); values as a list (default 2x, 4x, 8x, 16x; adding a holder doubles the last value); holder look: Heads / Cannons / Boxes / Plaques only (all plain grey wireframe shapes labelled HEAD, CANNON, BOX).
 - **Layout:** landscape: the grid gets a little shorter so the row fits above the bottom UI band, spread across the grid width. Portrait: the row sits between the grid and the side button row; the grid shrinks to make room.
-- **Screens:** base game and free games (to confirm).
+- **Screens:** base game and free games (Darshan: "both"). With Multihold or Split-grid free games, the grids end where the row starts.
+- **Config:** `multiplierHolders { enabled, look, count, values }`. Missing values double the last one; more than 8 are cut with a note. "Plaques only" uses a shorter row that does not overlap the grid.
 - **Editing:** the row moves and resizes as one element; each holder and plaque can be selected and adjusted like other parts; reset button works as usual.
 - **Template:** "Multiplier holders 6x6" (6x6 grid, 4 heads, 2x 4x 8x 16x), in both orientations.
 - **Checks:** render, editor and edge checks for every holder count and look, both orientations, no overlap with the bottom UI or side buttons.

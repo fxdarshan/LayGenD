@@ -307,6 +307,56 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(await page.evaluate(() => LayGenD.W === 2500 && !LayGenD.portrait), 'export in both orientations leaves the current orientation as it was');
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Multiplier holders row (architecture 23, edge-cases 21): every look, count, grid, logo, game type and orientation
+  const MH = await page.evaluate(() => {
+    const L = LayGenD, bad = [], seen = { base: 0, fg: 0 };
+    const hit = (A, B) => Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x) > 1 && Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y) > 1;
+    for (const orientation of ['landscape', 'portrait'])
+      for (const look of ['heads', 'cannons', 'boxes', 'plaques'])
+        for (const count of [2, 4, 8])
+          for (const grid of ['3x3', '5x3', '6x5', '6x6', '8x8', '7col-variable'])
+            for (const pos of ['top-center', 'top-left', 'right-side'])
+              for (const gameType of ['standard', 'multihold', 'splitGrid']) {
+                if ((grid !== '6x6' || pos !== 'top-center') && (look !== 'heads' || count !== 4)) continue;   // full grid only for the main case
+                L.loadConfig({ orientation, gameType, grid: { type: grid }, logo: { position: pos }, multiplierTube: { enabled: grid === '5x3' }, jackpots: { enabled: grid === '8x8' }, multiplierHolders: { enabled: true, look, count } });
+                const tag = [orientation, look, count, grid, pos, gameType].join('/');
+                if (L.errors().length) bad.push(tag + ' errors ' + L.errors());
+                for (const s of L.screens().filter(s => /^(01_base|05_freegame_)/.test(s.key))) {
+                  const els = L.sceneBoxes(s.key).base, row = els.find(e => e.id === 'holders'), kids = els.filter(e => e.parent === 'holders');
+                  if (!row) { bad.push(tag + ' no row on ' + s.key); continue; }
+                  seen[s.key.startsWith('01') ? 'base' : 'fg']++;
+                  if (kids.length !== count) bad.push(`${tag} ${kids.length} holders`);
+                  const grid0 = els.find(e => e.id === 'grid');
+                  for (const k of [row, ...kids]) {
+                    if (k.x < -0.5 || k.y < -0.5 || k.x + k.w > L.SAFE_W + 0.5 || k.y + k.h > L.RIBBON.y + 0.5) bad.push(`${tag} ${k.id} leaves the play area on ${s.key}`);
+                    for (const o of els) {
+                      if (o.id === 'holders' || o.parent === 'holders' || !o.essential || o.id === 'backdrop') continue;
+                      if (/^(grid|mh|split)/.test(o.id) || o.id === 'tube') { if (o.y + o.h - k.y > (look === 'plaques' ? 1 : 46)) if (hit(k, o) && o.y + o.h > k.y + 46) bad.push(`${tag} ${k.id} covers ${o.id}`); continue; }
+                      if (hit(k, o)) bad.push(`${tag} ${k.id} overlaps ${o.id} on ${s.key}`);
+                    }
+                  }
+                  if (grid0 && look === 'plaques' && row.y < grid0.y + grid0.h - 1) bad.push(tag + ' plaques cover the grid');
+                }
+              }
+    L.loadConfig({ multiplierHolders: { enabled: true, count: 6, values: ['3x', '5x'] } });
+    const v = L.config.multiplierHolders.values.join(' ');
+    L.loadConfig({ multiplierHolders: { enabled: true, count: 20, values: ['1x','2x','3x','4x','5x','6x','7x','8x','9x','10x'] } });
+    const cut = L.config.multiplierHolders;
+    L.loadConfig({ multiplierHolders: { enabled: true, look: 'lasers' } });
+    const lk = L.config.multiplierHolders.look;
+    L.loadConfig({ multiplierHolders: { enabled: true } }); const off = L.sceneBoxes('01_base').base.some(e => e.id === 'holders');
+    L.loadConfig({}); const def = L.sceneBoxes('01_base').base.some(e => e.id === 'holders');
+    return { bad: bad.slice(0, 12), nBad: bad.length, seen, v, cut: [cut.count, cut.values.length], lk, off, def };
+  });
+  check(MH.nBad === 0, `multiplier holders sit under the grid, inside the play area, clear of other elements (${MH.nBad}): ` + MH.bad.join(' | '));
+  check(MH.seen.base > 0 && MH.seen.fg > 0, 'holders show on the base game and the free games ' + JSON.stringify(MH.seen));
+  check(MH.v === '3x 5x 10x 20x 40x 80x', 'missing holder values double the last one: ' + MH.v);
+  check(MH.cut[0] === 8 && MH.cut[1] === 8, 'holders are capped at 8 ' + MH.cut);
+  check(MH.lk === 'heads', 'unknown holder look falls back to heads: ' + MH.lk);
+  check(MH.off && !MH.def, 'holders show only when turned on');
+  const tplMH = await page.evaluate(() => { const o = [...document.querySelectorAll('#tpl option, select option')].find(o => /Multiplier holders 6x6/.test(o.textContent)); return !!o; });
+  check(tplMH, 'template "Multiplier holders 6x6" is in the template list');
+
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });

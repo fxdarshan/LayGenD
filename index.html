@@ -273,7 +273,8 @@ const STYLE_OPTS = {
   outro: ["panel", "plaque", "amountPlate"],           // panel / plaque / title and a big amount plate (bonus outro)
   fgPanel: ["count", "spinsLeft", "lastSpin"],         // 1 / n + TOTAL WIN / FREE SPINS LEFT n / LAST FREE SPIN
   fgRibbon: ["message", "winAndSpins"],                // "FREE SPINS" / "WIN $x" over "FREE SPINS LEFT n"
-  jackpot: ["bar", "chests"]                           // pill bar / chests with name and value plates (ref34 to ref42)
+  jackpot: ["bar", "chests"],                          // pill bar / chests with name and value plates (ref34 to ref42)
+  holders: ["heads", "cannons", "boxes", "plaques"]     // multiplier holders under the grid (architecture 23, ref63)
 };
 /* ---------- default config (problemstatement.md section 9) ---------- */
 const DEFAULT_CONFIG = {
@@ -298,6 +299,7 @@ const DEFAULT_CONFIG = {
   jackpots: { enabled: false, style: "bar", tiers: [ { name: "Mini", value: 50 }, { name: "Major", value: 450 }, { name: "Grand", value: 15000 }, { name: "Mega", value: 1500 } ] },
   featureBackdrop: { enabled: false, label: "FEATURE BACKDROP" },
   multiplierTube: { enabled: false, values: ["2x", "15x", "1000x"] },
+  multiplierHolders: { enabled: false, look: "heads", count: 4, values: ["2x", "4x", "8x", "16x"] },  // architecture 23: row under the grid (Hell Butcher, ref63)
   winSummary: { enabled: false, rows: [ { count: 10, amount: 2.00 }, { count: 8, amount: 0.80 } ] },
   bigWins: [ { name: "NICE WIN", multiplier: 10 }, { name: "MEGA WIN", multiplier: 25 }, { name: "SUPERB", multiplier: 50 }, { name: "SENSATIONAL", multiplier: 100 }, { name: "SUPER SENSATIONAL", multiplier: 250 } ],  // Darshan, 2026-12-01
   ribbon: { message: "HOLD SPACE FOR TURBO SPIN", secondLine: "", showLobbyAndClose: false },
@@ -480,11 +482,20 @@ function computeLayoutPortrait() {
   if (cfg.ribbon.showLobbyAndClose) L.lobbyClose = { x: SAFE_W - 216, y: 19, w: 196, h: 52 };
   return L;
 }
+/* Multiplier holders row (architecture 23): height and how far the figures reach up over the grid's bottom edge. */
+function holderRow() { const m = cfg.multiplierHolders; if (!m || !m.enabled) return null; if (m.look === "plaques") return PORTRAIT ? { h: 100, overlap: 0 } : { h: 84, overlap: 0 };
+  return PORTRAIT ? { h: 200, overlap: 45 } : { h: 170, overlap: 40 }; }
+function holderValues(m = cfg.multiplierHolders) {
+  const c0 = Number(m.count), n = isNaN(c0) ? 4 : Math.round(Math.max(2, Math.min(8, c0))), v = (Array.isArray(m.values) ? m.values : []).map(String).filter(x => x.trim()).slice(0, n);
+  while (v.length < n) { const last = parseFloat(v[v.length - 1]); v.push(isFinite(last) ? (last * 2) + "x" : (v.length ? v[v.length - 1] : "2x")); }
+  return v;
+}
 /* Grid frame (plus jackpots, banner slots, tube, backdrop) inside the given area. */
 function placeGrid(L, area) {
   if (cfg.jackpots.enabled) { const jh = cfg.jackpots.style === "chests" ? 130 : 70; L.jackpot = { y: area.y, h: jh }; area.y += jh + 12; area.h -= jh + 12; }
   if (cfg.bannerSlots.enabled && cfg.bannerSlots.labels.length) { L.banners = { y: area.y, h: 64 }; area.y += 76; area.h -= 76; }
   if (cfg.multiplierTube.enabled) { area.w -= 130; }
+  const HR = holderRow(); if (HR) area.h -= HR.h - HR.overlap;   // room for the holders row under the grid
 
   // grid frame sized to its cells, centred in the area
   const { cols, rowsPer, variable } = gridSpec(), maxRows = Math.max(...rowsPer);
@@ -501,6 +512,7 @@ function placeGrid(L, area) {
   if (minCell < 60) warnings.add(`Grid cells are ${Math.floor(minCell)} px, smaller than the 60 px minimum.`);
   if (cfg.jackpots.enabled) { L.jackpot.x = frame.x; L.jackpot.w = frame.w; }
   if (L.banners) { L.banners.x = frame.x; L.banners.w = frame.w; }
+  if (HR) L.holders = { x: frame.x, y: frame.y + frame.h - HR.overlap, w: frame.w, h: HR.h };
   if (cfg.multiplierTube.enabled) L.tube = { x: frame.x + frame.w + 16, y: frame.y, w: 110, h: frame.h };
   if (cfg.featureBackdrop.enabled) {
     const r = frame.w * 0.55, top = L.jackpot ? L.jackpot.y : frame.y;
@@ -595,6 +607,11 @@ function baseElements(state = {}) {
   else if (fgType === "splitGrid") out.push(...splitGridElements(L));
   else out.push(el("grid", L.frame, drawGrid));
   if (L.tube) out.push(el("tube", L.tube, drawTube));
+  if (L.holders) {
+    const vals = holderValues(), n = vals.length, gap = Math.min(18, L.holders.w * 0.02), hw = (L.holders.w - gap * (n - 1)) / n;
+    out.push(el("holders", L.holders, drawHolderRow, { fields: [] }));
+    vals.forEach((v, i) => out.push(el("holders." + i, { x: L.holders.x + i * (hw + gap), y: L.holders.y, w: hw, h: L.holders.h }, (ctx, b) => drawHolder(ctx, b, holderValues()[i] || v), { parent: "holders", fields: [{ label: "Holder " + (i + 1) + " value", path: `multiplierHolders.values.${i}` }] })));
+  }
   if (L.mascot) out.push(el("mascot", L.mascot, drawMascot));
   for (const it of layoutLeft(state, L.leftPanel)) out.push(el(it.id, it.box, (ctx, b) => drawLeftItem(ctx, b, it), { fields: leftFields(it) }));
   out.push(el("logo", L.logo, (ctx, b) => drawLogo(ctx, b, !!L.logo.banner), { fields: [{ label: "Game name", path: "gameName" }] }));
@@ -609,6 +626,7 @@ function baseElements(state = {}) {
 function typeArea(L) {
   const A = { ...L.gridArea }, lg = L.logo;
   if (lg && lg.x < A.x + A.w && lg.x + lg.w > A.x) { const top = Math.max(A.y, lg.y + lg.h - 4); A.h -= top - A.y; A.y = top; }
+  if (L.holders) A.h = Math.min(A.h, L.holders.y + holderRow().overlap - A.y);   // game type grids end where the holders row starts
   return A;
 }
 function multiholdElements(L, f) {
@@ -990,6 +1008,39 @@ function drawLogo(ctx, l, banner) {
   const isTall = l.h > 200;
   textBlock(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2, Math.max(20, l.w - 40), { size: isTall ? 72 : 56, minSize: 8, maxLines: isTall ? 3 : 2, maxH: l.h - 30, color: t.accent, stroke: shade(t.primary, -0.7) });
   text(ctx, "LOGO", l.x + l.w - 16, l.y + l.h - 22, { size: 14, align: "right", color: "rgba(255,255,255,.55)", weight: "700" });
+}
+/* Multiplier holders (architecture 23, ref63): a chain behind the figures, then a figure and a value plaque per holder. */
+function drawHolderRow(ctx, b) {
+  if (cfg.multiplierHolders.look !== "heads") return;
+  const y = b.y + b.h * 0.42;
+  ctx.save(); ctx.setLineDash([14, 8]); ctx.lineWidth = 6; ctx.strokeStyle = G.frame;
+  ctx.beginPath(); ctx.moveTo(b.x, y); ctx.lineTo(b.x + b.w, y); ctx.stroke(); ctx.restore();
+}
+function drawHolder(ctx, b, value) {
+  const look = cfg.multiplierHolders.look, plaqueOnly = look === "plaques";
+  const ph = plaqueOnly ? b.h - 8 : b.h * 0.32, py = b.y + b.h - ph, fh = py - b.y - 4, cx = b.x + b.w / 2;
+  let labelY = b.y + fh * 0.4, labelX = cx;
+  ctx.save(); ctx.fillStyle = shade(G.panel, -0.35); ctx.strokeStyle = G.line; ctx.lineWidth = 3;
+  if (look === "heads") {
+    const sh = fh * 0.26, r = Math.min((fh - sh) / 2 + 4, b.w * 0.3), hy = py - sh - r + 6;
+    ctx.beginPath(); ctx.moveTo(cx - b.w * 0.38, py); ctx.quadraticCurveTo(cx - b.w * 0.38, py - sh, cx - r * 0.7, py - sh);
+    ctx.lineTo(cx + r * 0.7, py - sh); ctx.quadraticCurveTo(cx + b.w * 0.38, py - sh, cx + b.w * 0.38, py); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, hy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); labelY = hy;
+  } else if (look === "cannons") {
+    const wr = Math.min(fh * 0.3, b.w * 0.2), len = Math.min(b.w * 0.72, fh * 1.25), wx = cx - len * 0.25;
+    ctx.save(); ctx.translate(wx, py - wr); ctx.rotate(-Math.PI / 6);
+    rr(ctx, -wr * 0.5, -wr * 0.8, len, wr * 1.6, wr * 0.6); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.arc(wx, py - wr, wr, 0, Math.PI * 2); ctx.fillStyle = G.panelAlt; ctx.fill(); ctx.stroke();
+    labelY = py - wr * 0.45; labelX = wx + wr + (b.x + b.w - wx - wr) / 2;
+  } else if (look === "boxes") {
+    const bw = Math.min(b.w * 0.78, fh * 1.2), bh = Math.min(fh * 0.8, bw * 0.85); labelY = py - bh * 0.35;
+    plate(ctx, cx - bw / 2, py - bh, bw, bh, 6, shade(G.panel, -0.35), G.line, 3);
+    ctx.beginPath(); ctx.moveTo(cx - bw / 2, py - bh * 0.7); ctx.lineTo(cx + bw / 2, py - bh * 0.7); ctx.stroke();
+  }
+  ctx.restore();
+  if (!plaqueOnly) text(ctx, look === "heads" ? "HEAD" : look === "cannons" ? "CANNON" : "BOX", labelX, labelY, { size: Math.min(22, b.w * 0.14), minSize: 7, maxW: look === "cannons" ? b.x + b.w - labelX - 4 + (b.x + b.w - labelX - 4) : b.w - 10, color: "rgba(255,255,255,.75)", stroke: "rgba(0,0,0,.6)" });
+  plate(ctx, b.x + b.w * 0.06, py, b.w * 0.88, ph, Math.min(10, ph / 4), G.frameInner, G.frame, 3);
+  text(ctx, String(value).toUpperCase(), cx, py + ph / 2 + 1, { size: Math.min(44, ph * 0.6), minSize: 8, maxW: b.w * 0.8, color: G.textMain, stroke: "rgba(0,0,0,.6)" });
 }
 function drawMascot(ctx, m) {
   const t = theme(), cx = m.x + m.w / 2;
@@ -1492,6 +1543,7 @@ const TEMPLATES = [
   { group: "Game types", name: "Split-grid bonus with jackpot chests", cfg: { gameType: "splitGrid", grid: { type: "5x3" }, jackpots: { enabled: true, style: "chests" }, splitGrid: { respins: 3 },
     freeGames: [{ name: "Bonus", spins: 3, priceMultiplier: 100, description: "Two grids, multipliers", buyable: true, outroWin: 750, meter: false, featureCard: true, cardLines: ["Coins lock in place and reset respins", "Multipliers apply to the bonus total", "Fill a grid to win the Grand"] }],
     styles: { outro: "amountPlate", bigWin: "banner" }, featureActive: { enabled: true, label: "BONUS ACTIVE" }, startScreens: { splash: true }, rebuyFeature: "Bonus" } },
+  { group: "Game types", name: "Multiplier holders 6x6 (Hell Butcher style)", cfg: { grid: { type: "6x6" }, logo: { position: "top-center" }, multiplierHolders: { enabled: true, look: "heads", count: 4, values: ["2x", "4x", "8x", "16x"] } } },
   // grid size templates (Darshan, 2026-12-01): the default game on each grid; layout scales the grid to fit
   ...["3x3", "5x3", "5x5", "6x6", "7x7", "8x8"].map(g => ({ group: "Grid size", name: g + " grid", cfg: { grid: { type: g } } }))
 ];
@@ -1584,6 +1636,10 @@ function buildForm() {
     field("Backdrop label", "featureBackdrop.label"),
     field("Multiplier tube", "multiplierTube.enabled", "checkbox"),
     field("Tube values", "multiplierTube.values", "text", { fmt: v => v.join(", "), parse: listParse }),
+    field("Multiplier holders under the grid", "multiplierHolders.enabled", "checkbox"),
+    (() => { const w = field("Holder look", "multiplierHolders.look", "select", { options: STYLE_OPTS.holders }); w.querySelectorAll("option").forEach(o => o.textContent = { heads: "Heads", cannons: "Cannons", boxes: "Boxes", plaques: "Plaques only" }[o.value]); return w; })(),
+    field("Number of holders (2-8)", "multiplierHolders.count", "number", { rebuildOnChange: true }),
+    field("Holder values", "multiplierHolders.values", "text", { fmt: () => holderValues().join(", "), parse: v => { const l = listParse(v).slice(0, 8); if (l.length >= 2) cfg.multiplierHolders.count = l.length; return l; }, rebuildOnChange: true }),
     field("Win summary", "winSummary.enabled", "checkbox"),
     field("Summary rows (count:amount)", "winSummary.rows", "text", { fmt: v => v.map(r => `${r.count}:${r.amount}`).join(", "), parse: countAmtList })
   ]));
@@ -1655,6 +1711,9 @@ function normalise(c) {
   const pick = (v, list) => list.includes(v) ? v : list[0];
   c.styles.bigWin = pick(c.styles.bigWin, STYLE_OPTS.bigWin); c.styles.intro = pick(c.styles.intro, STYLE_OPTS.intro); c.styles.outro = pick(c.styles.outro, STYLE_OPTS.outro);
   c.jackpots.style = pick(c.jackpots.style, STYLE_OPTS.jackpot);
+  { const m = c.multiplierHolders = c.multiplierHolders && typeof c.multiplierHolders === "object" ? c.multiplierHolders : clone(DEFAULT_CONFIG.multiplierHolders); m.enabled = !!m.enabled; m.look = pick(m.look, STYLE_OPTS.holders);
+    if (Array.isArray(m.values) && m.values.length > 8) notes.push(`Only the first 8 multiplier holders are used; ${m.values.length - 8} more in the config were left out.`);
+    m.count = Math.round(clamp(m.count, 2, 8, 4)); m.values = holderValues(m); }
   c.gameType = pick(c.gameType, GAME_TYPES);
   c.multihold.activeGrids = Math.round(clamp(c.multihold.activeGrids, 1, 4, 1));
   c.splitGrid.respins = Math.round(clamp(c.splitGrid.respins, 0, 99, 3));
