@@ -782,9 +782,10 @@ Darshan: "make the logo text as editable. also add a screen where player can cho
 
 **24.1 Logo text — built.** "Logo text (game name)" field at the top of Logo and mascot. It changes the logo on every screen (base, splash, loading) and the file names. Clicking the logo on the canvas also shows it. An empty value goes back to "Game Logo".
 
-**24.2 Feature choice screen — plan, waiting for OK.**
+**24.2 Feature choice screen — built as Option B (Darshan picked "Pick after trigger only", 2026-12-02).** Option A (tall-card buy popup) was not chosen.
 - **Look (from ref64):** a large framed panel over the dimmed game, with one tall card per feature side by side. Each card has an icon placeholder on top, a title ("BUY" + feature name), a big price and a description. One round ✕ close button sits on the bottom edge of the frame. No popup title, no bet control.
 - **Option A, buy choice:** a new style for the Buy Feature popup, "Tall cards (feature choice)", next to the current cards popup. Prices come from the free games as now; Confirm Buy screens stay the same.
 - **Option B, pick after trigger:** a new optional screen between the base game and the free game intro, "Choose your feature". Same cards without prices or close button; a title "CHOOSE YOUR FEATURE" and a small "press to choose" hint. One card per free game, or a custom list of choices (name + description, for example "15 spins, 2x multiplier").
 - **Cards:** 2 to 4 side by side in landscape; in portrait they stack in a column (2 to 4 rows) or a 2x2 grid for 4. Titles, prices and descriptions shrink to fit; each card is editable on its own.
-- **Template:** "Feature choice, 3 tall cards" (3 buyable free games, like 5 Lions).
+- **Template:** "Choose your feature, 3 cards (5 Lions style)" (3 free games).
+- **As built:** screen `04_feature-choice` comes right after the base game / buy screens and before the first free game intro. Config `featureChoice { enabled, title, hint, custom, choices[{name, description}] }`; up to 4 cards (free games beyond 4 are not shown). Free game cards show name, "N FREE SPINS" and description; custom cards show name and description. Needs 2 or more choices, otherwise a warning and no screen. Form: Free games and buy feature > Choose your feature screen.

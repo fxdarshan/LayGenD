@@ -313,6 +313,15 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Template "Multiplier holders 6x6 (Hell Butcher style)" | Done |
 | Checks in `tests/edge-check.js`; all three suites pass | Done |
 
+## Phase 17: Logo text and Choose your feature screen (Done, 2026-12-02)
+
+| Task | Status |
+|---|---|
+| Logo text field in Logo and mascot | Done |
+| Choose your feature screen (option B), cards from free games or custom list, landscape and portrait | Done |
+| Template "Choose your feature, 3 cards (5 Lions style)" | Done |
+| Checks in `tests/edge-check.js`; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

@@ -264,6 +264,17 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | Multihold / Split-grid free games | Grids end where the row starts | edge-check |
 | Portrait | Row sits between the grid and the side button row | edge-check |
 
+## 22. Choose your feature screen (architecture 24)
+
+| Case | Handling | Check |
+|---|---|---|
+| Only 1 free game and no custom choices | No screen; warning asks for 2 or more choices | edge-check |
+| More than 4 free games or choices | First 4 shown; extra custom choices cut with a note | edge-check |
+| Long names and descriptions | Text wraps and shrinks inside each card | edge-check |
+| Portrait | 1 to 3 wide cards in a column; 4 in a 2x2 grid | edge-check |
+| Empty title, damaged choices in an import | Title back to default; bad entries dropped | edge-check |
+| Empty logo text | Back to "Game Logo" | manual |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

@@ -12,6 +12,8 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 - Left: config form in collapsible sections (one open at a time; free games, bet groups and big win tiers are picked from a dropdown), plus Import / Export JSON and a raw JSON editor.
 - Top bar: Problems badge, Shortcuts (?), Undo / Redo, Reshuffle, "Download screen" and "Download screens…" (pick screens, format and options; saved as one ZIP).
 - Right: the screen list (an icon and bold name per screen), the Landscape / Portrait switch, live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
+- Logo text: Logo and mascot > Logo text (game name).
+- Choose your feature screen (Free games and buy feature): after the trigger the player picks a feature from 2 to 4 cards (the free games, or your own list). Template: "Choose your feature, 3 cards".
 - Multiplier holders (Optional elements): a row of heads, cannons, boxes or plain plaques under the grid holding multipliers (2 to 8, values editable), like Hell Butcher. Template: "Multiplier holders 6x6".
 - Projects (📁 button at the top): create, name, open, duplicate and delete projects. Each one saves automatically in your own browser. To share one, use Export project file and send the `.laygend.json` file; a teammate opens it with Import project file.
 
