@@ -1577,6 +1577,7 @@ function buildForm() {
   ]));
 
   F.appendChild(fs("Logo and mascot", [
+    field("Logo text (game name)", "gameName", "text", { placeholder: "Game Logo" }),
     field("Logo position", "logo.position", "select", { options: ["top-center", "top-left", "top-right", "right-side"] }),
     field("Logo banner above grid", "logo.bannerAboveGrid", "checkbox"),
     field("Mascot", "mascot.enabled", "checkbox")
@@ -1700,6 +1701,7 @@ function normalise(c) {
     f.spins = Math.round(clamp(f.spins, 1, 9999, 10)); f.priceMultiplier = clamp(f.priceMultiplier, 0, 1e7, 100); f.outroWin = clamp(f.outroWin, 0, 1e12, 500);
   });
   (c.betGroups || []).forEach(g => { g.options = Array.isArray(g.options) ? g.options : []; g.options.forEach(o => o.betMultiplier = clamp(o.betMultiplier, 0, 1e5, 1)); });
+  if (typeof c.gameName !== "string" || !c.gameName.trim()) c.gameName = DEFAULT_CONFIG.gameName;
   c.credit = clamp(c.credit, 0, 1e15, 100000); c.baseBet = clamp(c.baseBet, 0, 1e9, 2);
   const cut = (arr, max, what) => { if (Array.isArray(arr) && arr.length > max) notes.push(`Only the first ${max} ${what} are used; ${arr.length - max} more in the config were left out.`); return (arr || []).slice(0, max); };
   c.bigWins = cut(c.bigWins, 5, "big win tiers");

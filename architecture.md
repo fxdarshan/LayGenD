@@ -775,3 +775,16 @@ References: `references/ref63_hell-butcher_multiplier-holders.png` (landscape), 
 - **Editing:** the row moves and resizes as one element; each holder and plaque can be selected and adjusted like other parts; reset button works as usual.
 - **Template:** "Multiplier holders 6x6" (6x6 grid, 4 heads, 2x 4x 8x 16x), in both orientations.
 - **Checks:** render, editor and edge checks for every holder count and look, both orientations, no overlap with the bottom UI or side buttons.
+
+## 24. Logo text and feature choice screen (Darshan, 2026-12-02)
+
+Darshan: "make the logo text as editable. also add a screen where player can choose the feature". Reference: `references/ref64_5-lions_feature-choice.png` (5 Lions Megaways buy screen).
+
+**24.1 Logo text — built.** "Logo text (game name)" field at the top of Logo and mascot. It changes the logo on every screen (base, splash, loading) and the file names. Clicking the logo on the canvas also shows it. An empty value goes back to "Game Logo".
+
+**24.2 Feature choice screen — plan, waiting for OK.**
+- **Look (from ref64):** a large framed panel over the dimmed game, with one tall card per feature side by side. Each card has an icon placeholder on top, a title ("BUY" + feature name), a big price and a description. One round ✕ close button sits on the bottom edge of the frame. No popup title, no bet control.
+- **Option A, buy choice:** a new style for the Buy Feature popup, "Tall cards (feature choice)", next to the current cards popup. Prices come from the free games as now; Confirm Buy screens stay the same.
+- **Option B, pick after trigger:** a new optional screen between the base game and the free game intro, "Choose your feature". Same cards without prices or close button; a title "CHOOSE YOUR FEATURE" and a small "press to choose" hint. One card per free game, or a custom list of choices (name + description, for example "15 spins, 2x multiplier").
+- **Cards:** 2 to 4 side by side in landscape; in portrait they stack in a column (2 to 4 rows) or a 2x2 grid for 4. Titles, prices and descriptions shrink to fit; each card is editable on its own.
+- **Template:** "Feature choice, 3 tall cards" (3 buyable free games, like 5 Lions).
