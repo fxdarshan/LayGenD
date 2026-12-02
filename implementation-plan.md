@@ -322,6 +322,14 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Template "Choose your feature, 3 cards (5 Lions style)" | Done |
 | Checks in `tests/edge-check.js`; all three suites pass | Done |
 
+## Phase 18: Fewer templates, buy rule (Done, 2026-12-02)
+
+| Task | Status |
+|---|---|
+| Template dropdown cut to grid sizes 3x3, 4x4, 5x3, 5x5, 6x6; 4x4 grid type added | Done |
+| Buy rule: 1-2 buyables a priced button each, 3+ one Buy Feature button and popup | Done |
+| Tests updated for the new rule and templates; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

@@ -37,8 +37,9 @@ Message types: **Warning** is shown under the preview, and export still works. *
 | # | Scenario | What happens | Status |
 |---|---|---|---|
 | 2.1 | 1 buyable free game | One priced buy button | Tested |
-| 2.2 | Exactly 2 buyable free games | One "BUY FEATURE / 2 OPTIONS" button, a Buy Feature popup with 2 cards, and one Confirm Buy popup per feature (decision card "Always popup for 2", 2026-12-01) | Tested |
-| 2.3 | 3 or more buyable | Same as 2: one "BUY FEATURE / N OPTIONS" button, a popup with N cards, and one Confirm Buy per feature | Tested (4 features) |
+| 2.2 | Exactly 2 buyable free games | Two priced buttons (free game, super free game), then the bet groups; a side Confirm Buy plate each; no Buy Feature popup (Darshan, 2026-12-02, Sweet Wonder) | Tested |
+| 2.3 | 3 or more buyable | One "BUY FEATURE / N OPTIONS" button, a popup with N cards, and one Confirm Buy per feature | Tested (4 features) |
+| 2.5 | Free game list edited (added, removed, buyable turned off) | Panel switches between priced buttons and the single Buy Feature button at once | Tested |
 | 2.4 | 5 to 10 buyable | The popup uses 2 card rows. Up to 10 cards still fit inside the margin | Handled (probe: 9 cards, no warning) |
 | 2.5 | 11 or more buyable | Cards get wider than the margin and the popup-size warning fires | Handled (warning) |
 | 2.6 | Free games exist but none is buyable | No buy button, no popup, no Confirm Buy and no Re-buy screen. Intro, in-play and outro are still made for each free game | Handled (probe) |

@@ -405,6 +405,7 @@ function theme() { return { primary: G.panel, accent: G.line, dark: G.frameInner
 /* ---------- derived game facts ---------- */
 const buyables = () => cfg.freeGames.filter(f => f.buyable);
 const priceOf = f => (+f.priceMultiplier || 0) * (+cfg.baseBet || 0);
+const BUY_MERGE_AT = 3;   // this many buyable free games or more share one Buy Feature button and popup
 function rebuyTarget() { const b = buyables(); return b.find(f => f.name === cfg.rebuyFeature) || b[0] || null; }
 
 /* =========================================================================
@@ -532,9 +533,10 @@ function leftItems(state) {
     out.push({ type: "fgPanel", id: "left.fgPanel", f, h: 300 });
     return out;
   }
-  // Buy rule (Darshan, 2026-12-01): 1 buyable -> one priced button; 2 or more -> one BUY FEATURE / N OPTIONS button and popup
-  if (b.length === 1) items.push({ type: "buy", id: "left.buy.0", f: b[0], h: BTN.h });
-  else if (b.length >= 2) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: BTN.h });
+  // Buy rule (Darshan, 2026-12-02, Sweet Wonder ref): 1 or 2 buyables -> a priced button each (free game, then super free game);
+  // 3 or more -> one BUY FEATURE / N OPTIONS button and popup. Bet groups follow. Updates with the free game list.
+  if (b.length && b.length < BUY_MERGE_AT) b.forEach((f, i) => items.push({ type: "buy", id: "left.buy." + i, f, h: BTN.h }));
+  else if (b.length >= BUY_MERGE_AT) items.push({ type: "buyN", id: "left.buyN", n: b.length, h: BTN.h });
   if (state.rebuy && rebuyTarget()) items.push({ type: "rebuy", id: "left.rebuy", f: rebuyTarget(), h: BTN.h });
   cfg.betGroups.forEach((g, i) => items.push({ type: "bet", id: "left.bet." + i, g, h: BTN.h, on: !!state.featureActive && i === 0 }));
   const buttons = items.length;  // win summary is not a button (architecture 16, Q4)
@@ -1339,7 +1341,7 @@ function screens() {
   if (cfg.startScreens.loading) add("00", "loading", null, "Loading screen", { fullscreen: true }, loadingElements);
   if (cfg.startScreens.splash) add("00", "splash", null, "Splash screen", { fullscreen: true }, splashElements);
   add("01", "base", null, "Base game", {});
-  if (nb >= 2) {
+  if (nb >= BUY_MERGE_AT) {
     add("02", "buy-feature-popup", null, "Buy Feature popup", {}, () => cardsModalElements(cfg.popupTitles.buyFeature, buyables().map(f => ({ title: f.name, value: money(priceOf(f)), desc: f.description, fields: fgFields(f, [{ label: "Description", key: "description" }, { label: "Price × bet", key: "priceMultiplier", type: "number" }]) })), "BASE BET", { label: "Popup title", path: "popupTitles.buyFeature" }));
     b.forEach(f => add("03", "confirm-buy", f.name, "Confirm Buy: " + f.name, {}, () => confirmPopupElements(f)));  // one confirm per feature
   } else {
@@ -1572,26 +1574,8 @@ const numList = s => { const a = listParse(s).map(Number); return a.every(n => !
 const nameValList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v)) return undefined; out.push({ name: n.trim(), value: +v }); } return out; };
 const countAmtList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v) || isNaN(+n)) return undefined; out.push({ count: +n, amount: +v }); } return out; };
 
-const TEMPLATES = [
-  { name: "Default: 2 free games + special bets", cfg: {} },
-  { name: "4 buy options (Buy Feature popup), 5x4", cfg: {"grid": {"type": "5x4"}, "logo": {"position": "top-left"}, "freeGames": [{"name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "Standard free spins", "buyable": true}, {"name": "Super Free Spins", "spins": 10, "priceMultiplier": 500, "description": "Multiplier 2x on all grid positions", "buyable": true}, {"name": "Treble Free Spins", "spins": 10, "priceMultiplier": 500, "description": "3x series multipliers", "buyable": true}, {"name": "Super Treble Free Spins", "spins": 10, "priceMultiplier": 2000, "description": "Multiplier 3x on all positions", "buyable": true}], "betGroups": [{"name": "Special Bets", "options": [{"name": "Ante Bet 1", "betMultiplier": 1.5, "description": "2x chance"}]}]} },
-  { name: "Jackpot bar, 5x3, feature backdrop", cfg: {"grid": {"type": "5x3"}, "logo": {"position": "top-left"}, "jackpots": {"enabled": true}, "featureBackdrop": {"enabled": true}, "mascot": {"enabled": false}, "freeGames": [{"name": "Respins", "spins": 3, "priceMultiplier": 150, "buyable": true}, {"name": "Super Bonus", "spins": 3, "priceMultiplier": 250, "buyable": true}], "rebuyFeature": "Respins"} },
-  { name: "7-column variable grid, logo on the right", cfg: {"grid": {"type": "7col-variable"}, "logo": {"position": "right-side"}, "freeGames": [{"name": "Free Spins", "spins": 10, "priceMultiplier": 100, "description": "d", "buyable": true}]} },
-  { name: "Logo banner, multiplier tube, win summary", cfg: {"logo": {"position": "top-center", "bannerAboveGrid": true}, "multiplierTube": {"enabled": true}, "winSummary": {"enabled": true, "rows": [{"count": 10, "amount": 2}, {"count": 8, "amount": 0.8}, {"count": 8, "amount": 2.8}]}, "ribbon": {"secondLine": "8x  PAYS $0.80", "showLobbyAndClose": true}} },
-  { name: "Custom 8x8 grid, logo top-right, euro", cfg: {"logo": {"position": "top-right"}, "grid": {"type": "custom", "cols": 8, "rows": 8}, "currency": {"symbol": "€", "decimals": 0}, "baseBet": 1.5} },
-  // game types (architecture 20, release H): set up like the reference games
-  { group: "Game types", name: "Multihold: 2x2 free game grids", cfg: { gameType: "multihold", grid: { type: "5x3" }, logo: { position: "top-left" }, multihold: { activeGrids: 1 }, mascot: { enabled: true },
-    freeGames: [{ name: "Free Spins", spins: 10, priceMultiplier: 100, description: "Up to 4 grids", buyable: true, outroWin: 500, meter: false }], betGroups: [],
-    styles: { intro: "plaque", outro: "plaque", bigWin: "fullscreen", fgPanel: "spinsLeft", fgRibbon: "winAndSpins" }, startScreens: { splash: true, loading: true }, rebuyFeature: "Free Spins" } },
-  { group: "Game types", name: "Split-grid bonus with jackpot chests", cfg: { gameType: "splitGrid", grid: { type: "5x3" }, jackpots: { enabled: true, style: "chests" }, splitGrid: { respins: 3 },
-    freeGames: [{ name: "Bonus", spins: 3, priceMultiplier: 100, description: "Two grids, multipliers", buyable: true, outroWin: 750, meter: false, featureCard: true, cardLines: ["Coins lock in place and reset respins", "Multipliers apply to the bonus total", "Fill a grid to win the Grand"] }],
-    styles: { outro: "amountPlate", bigWin: "banner" }, featureActive: { enabled: true, label: "BONUS ACTIVE" }, startScreens: { splash: true }, rebuyFeature: "Bonus" } },
-  { group: "Game types", name: "Multiplier holders 6x6 (Hell Butcher style)", cfg: { grid: { type: "6x6" }, logo: { position: "top-center" }, multiplierHolders: { enabled: true, look: "heads", count: 4, values: ["2x", "4x", "8x", "16x"] } } },
-  { group: "Game types", name: "Choose your feature, 3 cards (5 Lions style)", cfg: { grid: { type: "6x5" }, logo: { position: "top-center" }, featureChoice: { enabled: true, custom: false },
-    freeGames: [{ name: "Free Spins", spins: 15, priceMultiplier: 100, description: "Choose a number of free spins with a set of wild multipliers", buyable: true }, { name: "Super Free Spins", spins: 10, priceMultiplier: 300, description: "Extra free spins and random starting level", buyable: true }, { name: "Mystery Free Spins", spins: 35, priceMultiplier: 1000, description: "Random regular, super or 35 free spins with 100x wild multiplier", buyable: true }] } },
-  // grid size templates (Darshan, 2026-12-01): the default game on each grid; layout scales the grid to fit
-  ...["3x3", "5x3", "5x5", "6x6", "7x7", "8x8"].map(g => ({ group: "Grid size", name: g + " grid", cfg: { grid: { type: g } } }))
-];
+/* Templates (Darshan, 2026-12-02: "too many options"): grid sizes only. Everything else is set in the form sections. */
+const TEMPLATES = ["3x3", "4x4", "5x3", "5x5", "6x6"].map(g => ({ name: g + " grid", cfg: { grid: { type: g } } }))
 function buildForm() {
   const F = $("#form"); F.innerHTML = "";
   const io = document.createElement("div"); io.className = "row"; io.style.marginBottom = "10px";
@@ -1601,7 +1585,7 @@ function buildForm() {
   F.appendChild(io);
   const tpl = document.createElement("div"); tpl.className = "pick";
   const tsel = document.createElement("select"); tsel.id = "templatePick"; tsel.setAttribute("aria-label", "Start from a template");
-  tsel.innerHTML = `<option value="">Start from a template…</option>` + [...new Set(TEMPLATES.map(t => t.group || "Game setups"))].map(gr => `<optgroup label="${gr}">` + TEMPLATES.map((t, i) => (t.group || "Game setups") === gr ? `<option value="${i}">${t.name}</option>` : "").join("") + `</optgroup>`).join("");
+  tsel.innerHTML = `<option value="">Start from a grid size…</option>` + TEMPLATES.map((t, i) => `<option value="${i}">${t.name}</option>`).join("");
   tsel.onchange = () => { const t = TEMPLATES[+tsel.value]; if (!t) return; loadConfig(t.cfg); notice(`Loaded the template "${t.name}". Undo brings back your previous setup.`); };
   tpl.appendChild(tsel); F.appendChild(tpl);
 
@@ -1610,7 +1594,7 @@ function buildForm() {
 
   const g = cfg.grid;
   F.appendChild(fs("Grid", [
-    field("Type", "grid.type", "select", { options: ["3x3", "5x3", "5x4", "5x5", "6x5", "6x6", "7x7", "8x8", "7col-variable", "custom"], rebuild: true }),
+    field("Type", "grid.type", "select", { options: ["3x3", "4x4", "5x3", "5x4", "5x5", "6x5", "6x6", "7x7", "8x8", "7col-variable", "custom"], rebuild: true }),
     g.type === "custom" ? field("Columns (3-8)", "grid.cols", "number") : null,
     g.type === "custom" ? field("Rows (3-8)", "grid.rows", "number") : null,
     g.type === "7col-variable" ? field("Rows per reel", "grid.rowsPerReel", "text", { fmt: v => v.join(", "), parse: numList }) : null,
@@ -1652,14 +1636,14 @@ function buildForm() {
   const bNames = buyables().map(f => f.name);
   F.appendChild(fs("Free games and buy feature", [fgPick, ...fgFieldsEl,
     bNames.length ? field("Re-buy feature", "rebuyFeature", "select", { options: bNames }) : null,
-    bNames.length >= 2 ? field("Buy popup title", "popupTitles.buyFeature") : null,
+    bNames.length >= BUY_MERGE_AT ? field("Buy popup title", "popupTitles.buyFeature") : null,
     bNames.length ? field("Confirm popup title", "popupTitles.confirmBuy") : null,
     field("Choose your feature screen", "featureChoice.enabled", "checkbox", { rebuildOnChange: true }),
     cfg.featureChoice.enabled ? field("Choice screen title", "featureChoice.title") : null,
     cfg.featureChoice.enabled ? field("Choice hint", "featureChoice.hint") : null,
     cfg.featureChoice.enabled ? field("Custom choices (not the free games)", "featureChoice.custom", "checkbox", { rebuildOnChange: true }) : null,
     cfg.featureChoice.enabled && cfg.featureChoice.custom ? field("Choices (name: description | ...)", "featureChoice.choices", "text", { fmt: v => v.map(c => `${c.name}: ${c.description}`).join(" | "), parse: v => v.split("|").map(x => x.trim()).filter(Boolean).slice(0, 4).map(x => { const i = x.indexOf(":"); return i < 0 ? { name: x, description: "" } : { name: x.slice(0, i).trim(), description: x.slice(i + 1).trim() }; }) }) : null
-  ], "1 buyable: one priced button. 2 or more: one BUY FEATURE / N OPTIONS button, a popup, and a Confirm Buy per feature."));
+  ], "Side buttons: buy free game, buy super free game, then special / ante bets. 1 or 2 buyable free games: a priced button each. 3 or more: one BUY FEATURE / N OPTIONS button, a popup and a Confirm Buy per feature."));
 
   // bet groups: pick a group, then pick one of its options
   const bgPick = picker("Bet group", "bg", cfg.betGroups.map(g => g.name),
@@ -1742,7 +1726,7 @@ function normalise(c) {
   const notes = [];
   c.grid.cols = clamp(c.grid.cols, 3, 8, 6) | 0; c.grid.rows = clamp(c.grid.rows, 3, 8, 5) | 0;
   c.grid.rowsPerReel = (Array.isArray(c.grid.rowsPerReel) ? c.grid.rowsPerReel : []).slice(0, 7).map(v => clamp(v, 1, 12, 4) | 0);
-  if (!["3x3", "5x3", "5x4", "5x5", "6x5", "6x6", "7x7", "8x8", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
+  if (!["3x3", "4x4", "5x3", "5x4", "5x5", "6x5", "6x6", "7x7", "8x8", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
   c.symbols.high = clamp(c.symbols.high, 0, 8, 4) | 0; c.symbols.low = clamp(c.symbols.low, 0, 8, 6) | 0;
   c.currency.decimals = clamp(c.currency.decimals, 0, 4, 2) | 0;
   c.export.jpgQuality = clamp(c.export.jpgQuality, 0.1, 1, 0.92);

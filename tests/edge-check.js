@@ -51,8 +51,9 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
     ['06_freegame-outro_free-spins', 'overlay', { w: 0.45, h: 0.9 }],   // Darshan's screenshot: narrower outro
     ['06_freegame-outro_free-spins', 'overlay', { w: 0.3, h: 0.4 }],
     ['04_freegame-intro_free-spins', 'overlay', { w: 0.35, h: 0.6 }],
-    ['03_confirm-buy_free-spins', 'modal', { w: 0.6, h: 0.6 }],
+    ['03_confirm-buy_free-spins', 'modal', { w: 0.6, h: 0.6 }, { freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true }, { name: 'Super Free Spins', spins: 10, priceMultiplier: 500, buyable: true }, { name: 'Mega Free Spins', spins: 10, priceMultiplier: 1000, buyable: true }] }],   // 3 buyables: confirm popup
     ['03_confirm-buy_free-spins', 'plate', { w: 0.5, h: 0.6 }, { freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true }] }],   // one buyable: side plate
+    ['03_confirm-buy_free-spins', 'plate', { w: 0.5, h: 0.6 }],   // two buyables: side plate (Darshan, 2026-12-02)
     ['08_bet-popup_special-bets', 'modal', { w: 0.6, h: 0.6 }],
     ['04_freegame-intro_free-spins', 'plaque', { w: 0.45, h: 0.6 }, { styles: { intro: 'plaque' } }],   // release F plaque
     ['06_freegame-outro_free-spins', 'plaque', { w: 0.4, h: 0.5 }, { styles: { outro: 'plaque' } }],
@@ -67,7 +68,7 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   // single elements resized very small: their own text stays in their box
   const own = await page.evaluate(() => {
     const L = LayGenD, out = [];
-    const cases = [['01_base', 'left.buyN'], ['01_base', 'left.bet.0'], ['01_base', 'logo'], ['09_bigwin_super-sensational', 'overlay.tierPlate'], ['09_bigwin_super-sensational', 'overlay.amountPlate'], ['05_freegame_free-spins', 'left.meter'], ['05_freegame_free-spins', 'left.fgPanel']];
+    const cases = [['01_base', 'left.buy.0'], ['01_base', 'left.buy.1'], ['01_base', 'left.bet.0'], ['01_base', 'logo'], ['09_bigwin_super-sensational', 'overlay.tierPlate'], ['09_bigwin_super-sensational', 'overlay.amountPlate'], ['05_freegame_free-spins', 'left.meter'], ['05_freegame_free-spins', 'left.fgPanel']];
     for (const [key, id] of cases) {
       L.loadConfig({});
       const b0 = [...L.sceneBoxes(key).base, ...L.sceneBoxes(key).overlay].find(e => e.id === id);
@@ -124,7 +125,7 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   // Release E: editable popup titles, 5x5 preset, icon cards in the screen list, bottom UI band
   const e = await page.evaluate(() => {
     const L = LayGenD;
-    L.loadConfig({ popupTitles: { buyFeature: 'Pick a Bonus', confirmBuy: 'Are you sure?' }, betGroups: [{ name: 'Special Bets', title: 'Select a Special Bet', options: [{ name: 'A', betMultiplier: 1.5 }] }] });
+    L.loadConfig({ ...{ freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true }, { name: 'Super Free Spins', spins: 10, priceMultiplier: 500, buyable: true }, { name: 'Mega Free Spins', spins: 10, priceMultiplier: 1000, buyable: true }] }, popupTitles: { buyFeature: 'Pick a Bonus', confirmBuy: 'Are you sure?' }, betGroups: [{ name: 'Special Bets', title: 'Select a Special Bet', options: [{ name: 'A', betMultiplier: 1.5 }] }] });
     const fld = (key, id) => { const b = L.sceneBoxes(key); return ([...b.base, ...b.overlay].find(e => e.id === id) || {}).fields; };
     const t1 = fld('02_buy-feature-popup', 'modal.title'), t2 = fld('03_confirm-buy_free-spins', 'modal.title'), t3 = fld('08_bet-popup_special-bets', 'modal.title');
     L.loadConfig({ grid: { type: '5x5' } });
@@ -137,7 +138,7 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   await page.waitForTimeout(300);
   const cards = await page.evaluate(() => [...document.querySelectorAll('#tabs .thumb')].map(b => ({ svg: !!b.querySelector('.ic svg'), canvas: !!b.querySelector('canvas'), ty: b.querySelector('.ty').textContent })));
   check(cards.length && cards.every(c => c.svg && !c.canvas && c.ty.length > 3), 'screen list shows icon cards with bold type names, no tiny images');
-  check(cards.some(c => /Buy popup/i.test(c.ty)) && cards.some(c => /Big win/i.test(c.ty)), 'screen list names the screen types');
+  check(cards.some(c => /Confirm/i.test(c.ty)) && cards.some(c => /Big win/i.test(c.ty)), 'screen list names the screen types');
   const band = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2500; c.height = 999; LayGenD.render(c, LayGenD.screens()[0], false); const g = c.getContext('2d'); const top = g.getImageData(361 + 900, 879 + 1, 1, 1).data, mid = g.getImageData(361 + 700, 879 + 100, 1, 1).data; return { top: [...top], mid: [...mid] }; });
   check(band.top[0] > 180 && band.mid[0] < 40 && band.mid[3] === 255, 'bottom UI is a solid band with a bright top edge ' + JSON.stringify(band));
 
@@ -209,17 +210,12 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
     check(g.every((a, i) => g.every((b, j) => i === j || !ov(a, b))), 'Multihold grids do not overlap'); }
   check(['grid.0', 'grid.1', 'split.header.0', 'split.header.1'].every(i => H.sg.ids.includes(i)) && !H.sg.e.length && !H.sg.w.length, 'split-grid free game: two grids with headers, no problems');
   check(H.bad.t === 'standard' && H.bad.n === 4, 'unknown game type falls back to standard; grids in play clamped to 4');
-  for (const t of ['Multihold: 2x2 free game grids', 'Split-grid bonus with jackpot chests']) {
-    await page.selectOption('#templatePick', { label: t }); await page.waitForTimeout(250);
-    const r = await page.evaluate(() => { LayGenD.sweep(); return { e: LayGenD.errors(), w: LayGenD.warnings() }; });
-    check(!r.e.length && !r.w.length, `template "${t}" has no problems: ${r.e} ${r.w}`);
-  }
   await page.evaluate(() => LayGenD.loadConfig({}));
 
-  // grid size templates (Darshan, 2026-12-01): 3x3, 5x3, 5x5, 6x6, 7x7, 8x8, each clean and inside the safe area
-  const opts = await page.evaluate(() => [...document.querySelectorAll('#templatePick optgroup[label="Grid size"] option')].map(o => o.textContent));
-  check(JSON.stringify(opts) === JSON.stringify(['3x3 grid', '5x3 grid', '5x5 grid', '6x6 grid', '7x7 grid', '8x8 grid']), 'grid size templates listed: ' + opts);
-  for (const g of ['3x3', '5x3', '5x5', '6x6', '7x7', '8x8']) {
+  // grid size templates (Darshan, 2026-12-02): only 3x3, 4x4, 5x3, 5x5, 6x6, each clean and inside the safe area
+  const opts = await page.evaluate(() => [...document.querySelectorAll('#templatePick option')].filter(o => o.value).map(o => o.textContent));
+  check(JSON.stringify(opts) === JSON.stringify(['3x3 grid', '4x4 grid', '5x3 grid', '5x5 grid', '6x6 grid']), 'grid size templates listed: ' + opts);
+  for (const g of ['3x3', '4x4', '5x3', '5x5', '6x6']) {
     await page.selectOption('#templatePick', { label: g + ' grid' }); await page.waitForTimeout(250);
     const t = await page.evaluate(() => { LayGenD.sweep(); const L = LayGenD.computeLayout(), [c, r] = LayGenD.config.grid.type.split('x').map(Number); return { type: LayGenD.config.grid.type, n: L.cells.length, want: c * r, e: LayGenD.errors(), w: LayGenD.warnings(), f: L.frame }; });
     check(t.type === g && t.n === t.want, `${g} template gives a ${g} grid (${t.n} cells)`);
@@ -258,7 +254,7 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
     out.file = L.fileName(L.screens()[0]);
     const base = L.sceneBoxes('01_base').base, f = id => base.find(e => e.id === id);
     out.grid = f('grid'); out.logo = f('logo'); out.left = base.filter(e => e.id.startsWith('left.'));
-    out.inside = ['09_bigwin_mega-win', '02_buy-feature-popup', '06_freegame-outro_free-spins'].every(k => { const b = L.sceneBoxes(k); return [...b.base, ...b.overlay].every(e => e.x >= -0.5 && e.y >= -0.5 && e.x + e.w <= 999.5 && e.y + e.h <= 1777.5); });
+    out.inside = ['09_bigwin_mega-win', '03_confirm-buy_free-spins', '06_freegame-outro_free-spins'].every(k => { const b = L.sceneBoxes(k); return [...b.base, ...b.overlay].every(e => e.x >= -0.5 && e.y >= -0.5 && e.x + e.w <= 999.5 && e.y + e.h <= 1777.5); });
     // manual edits are kept per orientation
     L.loadConfig({ orientation: 'portrait', portraitOverrides: { all: { logo: { x: 100 } }, screens: {} }, layoutOverrides: { all: { logo: { x: 900 } }, screens: {} } });
     out.pLogo = L.sceneBoxes('01_base').base.find(e => e.id === 'logo').x;
@@ -307,6 +303,22 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(await page.evaluate(() => LayGenD.W === 2500 && !LayGenD.portrait), 'export in both orientations leaves the current orientation as it was');
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Buy rule (Darshan, 2026-12-02): 1-2 buyables -> a priced button each, 3+ -> one Buy Feature button; follows edits
+  const BR = await page.evaluate(() => {
+    const L = LayGenD, fg = n => Array.from({ length: n }, (_, i) => ({ name: 'F' + i, spins: 10, priceMultiplier: 100 * (i + 1), buyable: true }));
+    const left = () => L.sceneBoxes('01_base').base.filter(e => e.id.startsWith('left.')).map(e => e.id).join(' ');
+    const out = {};
+    for (const n of [0, 1, 2, 3, 4]) { L.loadConfig({ freeGames: fg(n) }); out[n] = [left(), L.screens().some(s => s.key === '02_buy-feature-popup')]; }
+    L.loadConfig({ freeGames: fg(3) }); L.config.freeGames[2].buyable = false; out.edit = left();
+    L.loadConfig({}); return out;
+  });
+  check(BR[0][0] === 'left.bet.0' && !BR[0][1], 'no buyables: only the bet group ' + BR[0]);
+  check(BR[1][0] === 'left.buy.0 left.bet.0' && !BR[1][1], '1 buyable: one priced button ' + BR[1]);
+  check(BR[2][0] === 'left.buy.0 left.buy.1 left.bet.0' && !BR[2][1], '2 buyables: two priced buttons, then special bets, no popup ' + BR[2]);
+  check(BR[3][0] === 'left.buyN left.bet.0' && BR[3][1], '3 buyables: one Buy Feature button and popup ' + BR[3]);
+  check(BR[4][0] === 'left.buyN left.bet.0' && BR[4][1], '4 buyables: one Buy Feature button and popup ' + BR[4]);
+  check(BR.edit === 'left.buy.0 left.buy.1 left.bet.0', 'turning one of 3 buyables off splits the button again ' + BR.edit);
+
   // Multiplier holders row (architecture 23, edge-cases 21): every look, count, grid, logo, game type and orientation
   const MH = await page.evaluate(() => {
     const L = LayGenD, bad = [], seen = { base: 0, fg: 0 };
@@ -354,8 +366,8 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(MH.cut[0] === 8 && MH.cut[1] === 8, 'holders are capped at 8 ' + MH.cut);
   check(MH.lk === 'heads', 'unknown holder look falls back to heads: ' + MH.lk);
   check(MH.off && !MH.def, 'holders show only when turned on');
-  const tplMH = await page.evaluate(() => { const o = [...document.querySelectorAll('#tpl option, select option')].find(o => /Multiplier holders 6x6/.test(o.textContent)); return !!o; });
-  check(tplMH, 'template "Multiplier holders 6x6" is in the template list');
+  const tpls = await page.evaluate(() => [...document.querySelectorAll('select option')].filter(o => / grid$/.test(o.textContent)).map(o => o.textContent).join(', '));
+  check(tpls === '3x3 grid, 4x4 grid, 5x3 grid, 5x5 grid, 6x6 grid', 'templates are the five grid sizes only: ' + tpls);
 
   // Choose your feature screen (architecture 24, edge-cases 22)
   const FC = await page.evaluate(() => {
@@ -386,7 +398,6 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(FC.one, 'one free game: no choice screen, a warning instead');
   check(FC.off, 'choice screen only when turned on');
   check(FC.title === 'CHOOSE YOUR FEATURE' && FC.ch === 1, 'empty title and bad choices are cleaned up ' + JSON.stringify(FC));
-  check(await page.evaluate(() => [...document.querySelectorAll('select option')].some(o => /Choose your feature, 3 cards/.test(o.textContent))), 'template "Choose your feature, 3 cards" is in the template list');
 
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {

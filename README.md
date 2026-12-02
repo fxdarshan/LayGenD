@@ -12,9 +12,10 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 - Left: config form in collapsible sections (one open at a time; free games, bet groups and big win tiers are picked from a dropdown), plus Import / Export JSON and a raw JSON editor.
 - Top bar: Problems badge, Shortcuts (?), Undo / Redo, Reshuffle, "Download screen" and "Download screens…" (pick screens, format and options; saved as one ZIP).
 - Right: the screen list (an icon and bold name per screen), the Landscape / Portrait switch, live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
+- Templates: only grid sizes 3x3, 4x4, 5x3, 5x5, 6x6 (Darshan, 2026-12-02). Everything else is set in the form sections (Grid has more sizes, Game type, Screen styles, Optional elements).
 - Logo text: Logo and mascot > Logo text (game name).
-- Choose your feature screen (Free games and buy feature): after the trigger the player picks a feature from 2 to 4 cards (the free games, or your own list). Template: "Choose your feature, 3 cards".
-- Multiplier holders (Optional elements): a row of heads, cannons, boxes or plain plaques under the grid holding multipliers (2 to 8, values editable), like Hell Butcher. Template: "Multiplier holders 6x6".
+- Choose your feature screen (Free games and buy feature): after the trigger the player picks a feature from 2 to 4 cards (the free games, or your own list).
+- Multiplier holders (Optional elements): a row of heads, cannons, boxes or plain plaques under the grid holding multipliers (2 to 8, values editable), like Hell Butcher.
 - Projects (📁 button at the top): create, name, open, duplicate and delete projects. Each one saves automatically in your own browser. To share one, use Export project file and send the `.laygend.json` file; a teammate opens it with Import project file.
 
 ## What it produces
@@ -25,7 +26,7 @@ Grey wireframe mockups (shades of grey, grey gradient background, system fonts),
 
 Game types: Standard, Multihold (2x2 free game grids) and Split-grid bonus. Screen styles from the reference games (big win, intro / outro plaque, bonus outro, free spins panel and ribbon, feature card, feature active), jackpot chests, banner slots, splash and loading screens. Templates for each game type and for grid sizes 3x3 to 8x8.
 
-Rules enforced: safe area, fixed ribbon, buy feature rule (1 priced button; 2 or more: one BUY FEATURE / N OPTIONS button, a popup and a Confirm Buy per feature), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Usability plan: [ux-improvements.md](ux-improvements.md). Edge cases and their status: [edge-cases.md](edge-cases.md), checked by `node tests/edge-check.js`.
+Rules enforced: safe area, fixed ribbon, buy feature rule (side order: buy free game, buy super free game, special / ante bets; 1 or 2 buyable free games: a priced button each; 3 or more: one BUY FEATURE / N OPTIONS button, a popup and a Confirm Buy per feature), max 4 left panel buttons (export blocked above that). See [architecture.md](architecture.md). Usability plan: [ux-improvements.md](ux-improvements.md). Edge cases and their status: [edge-cases.md](edge-cases.md), checked by `node tests/edge-check.js`.
 
 ## Editing by hand
 

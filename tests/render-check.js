@@ -132,10 +132,10 @@ async function inspect(config) {
 
   // AC 4: buy feature rule and Re-buy
   const two = results['two-buy'], four = results['four-buy'];
-  // Darshan's rule (2026-12-01): 2 or more buyable free games always use one button + popup, then a Confirm Buy per feature
-  check(JSON.stringify(two.left) === JSON.stringify(['buyN', 'bet']), `two-buy: left panel ${two.left}`);
-  const twoPopup = two.boxes.find(b => b.key === '02_buy-feature-popup');
-  check(twoPopup && twoPopup.overlay.filter(b => b.id.startsWith('modal.card.')).length === 2, 'two-buy: Buy Feature popup must show 2 cards');
+  // Darshan's rule (2026-12-02, Sweet Wonder): 1 or 2 buyable free games get a priced button each, then the bet groups;
+  // 3 or more merge into one BUY FEATURE button + popup with a Confirm Buy per feature
+  check(JSON.stringify(two.left) === JSON.stringify(['buy', 'buy', 'bet']), `two-buy: left panel ${two.left}`);
+  check(!two.files.includes('02_buy-feature-popup'), 'two-buy: no Buy Feature popup');
   check(two.files.filter(f => f.startsWith('03_confirm-buy')).length === 2, 'two-buy: one Confirm Buy per feature');
   const rb = two.leftRebuy.find(i => i.type === 'rebuy');
   check(rb && rb.name === 'Super Free Spins' && rb.price === '$500.00', `two-buy: Re-buy ${JSON.stringify(rb)}`);
@@ -168,7 +168,7 @@ async function inspect(config) {
   check(results['custom-top-right'].rowsPerReel.length === 8 && results['custom-top-right'].rowsPerReel[0] === 8, 'grid custom 8x8');
 
   // AC 8: screen set for the typical (default) config, in flow order
-  const expected = ['01_base', '02_buy-feature-popup', '03_confirm-buy_free-spins', '03_confirm-buy_super-free-spins',
+  const expected = ['01_base', '03_confirm-buy_free-spins', '03_confirm-buy_super-free-spins',
     '04_freegame-intro_free-spins', '05_freegame_free-spins', '05_retrigger_free-spins', '06_freegame-outro_free-spins',
     '04_freegame-intro_super-free-spins', '05_freegame_super-free-spins', '05_retrigger_super-free-spins', '06_freegame-outro_super-free-spins',
     '07_rebuy', '08_bet-popup_special-bets', '09_bigwin_nice-win', '09_bigwin_mega-win', '09_bigwin_superb', '09_bigwin_sensational', '09_bigwin_super-sensational'];

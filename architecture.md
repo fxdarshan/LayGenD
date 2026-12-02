@@ -674,7 +674,7 @@ Idea: a second canvas orientation with its own zones; same config, same screens,
 
 Darshan approved the whole proposal built from references ref14 to ref62, plus two requests that came in during release E. Work ships in four releases; each one updates this table, runs the three check suites, republishes the team link and is reported in the thread.
 
-**Buy rule (decision card "Always popup for 2", 2026-12-01).** 1 buyable free game: one priced side button and a side Confirm Buy plate. 2 or more: one BUY FEATURE / N OPTIONS button, the Buy Feature popup, and one Confirm Buy popup per feature. Replaces the earlier "2 = two stacked buttons, 3+ = one confirm image" rule (Q6).
+**Buy rule (updated 2026-12-02, Darshan, Sweet Wonder ref): 1 or 2 buyable free games get a priced side button each (free game, then super free game) and a side Confirm Buy plate; 3 or more merge into one BUY FEATURE / N OPTIONS button with the popup. `BUY_MERGE_AT = 3` in the code. The text below is the older rule.** Older rule (decision card "Always popup for 2", 2026-12-01): 1 buyable free game: one priced side button and a side Confirm Buy plate. 2 or more: one BUY FEATURE / N OPTIONS button, the Buy Feature popup, and one Confirm Buy popup per feature. Replaces the earlier "2 = two stacked buttons, 3+ = one confirm image" rule (Q6).
 
 | # | Item | Release | Status |
 |---|---|---|---|
@@ -773,7 +773,7 @@ References: `references/ref63_hell-butcher_multiplier-holders.png` (landscape), 
 - **Screens:** base game and free games (Darshan: "both"). With Multihold or Split-grid free games, the grids end where the row starts.
 - **Config:** `multiplierHolders { enabled, look, count, values }`. Missing values double the last one; more than 8 are cut with a note. "Plaques only" uses a shorter row that does not overlap the grid.
 - **Editing:** the row moves and resizes as one element; each holder and plaque can be selected and adjusted like other parts; reset button works as usual.
-- **Template:** "Multiplier holders 6x6" (6x6 grid, 4 heads, 2x 4x 8x 16x), in both orientations.
+- **Template:** "Multiplier holders 6x6" (6x6 grid, 4 heads, 2x 4x 8x 16x), in both orientations. Removed 2026-12-02 (templates are grid sizes only, s25).
 - **Checks:** render, editor and edge checks for every holder count and look, both orientations, no overlap with the bottom UI or side buttons.
 
 ## 24. Logo text and feature choice screen (Darshan, 2026-12-02)
@@ -787,5 +787,12 @@ Darshan: "make the logo text as editable. also add a screen where player can cho
 - **Option A, buy choice:** a new style for the Buy Feature popup, "Tall cards (feature choice)", next to the current cards popup. Prices come from the free games as now; Confirm Buy screens stay the same.
 - **Option B, pick after trigger:** a new optional screen between the base game and the free game intro, "Choose your feature". Same cards without prices or close button; a title "CHOOSE YOUR FEATURE" and a small "press to choose" hint. One card per free game, or a custom list of choices (name + description, for example "15 spins, 2x multiplier").
 - **Cards:** 2 to 4 side by side in landscape; in portrait they stack in a column (2 to 4 rows) or a 2x2 grid for 4. Titles, prices and descriptions shrink to fit; each card is editable on its own.
-- **Template:** "Choose your feature, 3 cards (5 Lions style)" (3 free games).
+- **Template:** "Choose your feature, 3 cards (5 Lions style)" (3 free games). Removed 2026-12-02 (templates are grid sizes only, s25).
 - **As built:** screen `04_feature-choice` comes right after the base game / buy screens and before the first free game intro. Config `featureChoice { enabled, title, hint, custom, choices[{name, description}] }`; up to 4 cards (free games beyond 4 are not shown). Free game cards show name, "N FREE SPINS" and description; custom cards show name and description. Needs 2 or more choices, otherwise a warning and no screen. Form: Free games and buy feature > Choose your feature screen.
+
+## 25. Fewer templates and the buy rule again (Darshan, 2026-12-02)
+
+Darshan: "there is much confusion as there are so many options/templates. please reduce them. make them 3x3, 4x4, 5x3, 5x5, 6x6 and rest editable in the category. for buy feature there should be a rule. it should be like this. freegame + super freegame + special/ante bets. these two buttons of buy freespins will become one once we have more than 2 freespins to buy. it should automatically update if we edit the numbers in side panel." Reference: Sweet Wonder landscape (`references/ref65_sweet-wonder_buy-buttons.png`).
+
+- **Templates:** the dropdown ("Start from a grid size…") lists only 3x3, 4x4, 5x3, 5x5, 6x6. Each loads the default game on that grid. All game setups, game types, styles, holders and the choice screen templates are gone; those are set in the form sections. 4x4 is a new grid type; Grid > Type still offers every size.
+- **Buy rule:** side panel order is buy free game, buy super free game, then special / ante bets. 1 or 2 buyable free games get a priced button each and a side Confirm Buy plate. 3 or more merge into one BUY FEATURE / N OPTIONS button with the Buy Feature popup and a Confirm Buy popup per feature. The panel follows any change to the free game list (add, remove, buyable on/off) at once. Replaces the 2026-12-01 "always popup for 2" rule.

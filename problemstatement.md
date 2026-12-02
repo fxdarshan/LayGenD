@@ -118,11 +118,14 @@ Let `N` be the number of buyable free game features configured.
 |---|---|
 | 0 | No buy button |
 | 1 | One button: "Buy {feature name}" with its price, for example "BUY FREE SPINS $200.00" |
-| 2 or more | **One single button** "BUY FEATURE / N OPTIONS". It opens the Buy Feature popup listing all options, and each option has its own Confirm Buy popup. |
+| 2 | Two priced buttons, free game first then super free game, for example "BUY FREE SPINS $200.00" and "BUY SUPER FREE SPINS $500.00" (Sweet Wonder). Each has a side Confirm Buy plate. |
+| 3 or more | **One single button** "BUY FEATURE / N OPTIONS". It opens the Buy Feature popup listing all options, and each option has its own Confirm Buy popup. |
 
 Prices are calculated as `price multiplier x base bet` (for example 100x at $2.00 bet = $200.00) and shown with the currency format from the inputs.
 
 Update 2026-12-01 (Darshan, decision card "Always popup for 2"): 2 features now also use the single button and popup, as in `ref03_5x4_buy_feature_popup.png`. This replaces the earlier rule of two stacked priced buttons for N = 2.
+
+Update 2026-12-02 (Darshan, Sweet Wonder reference): back to two priced buttons for N = 2. Side panel order: buy free game, buy super free game, special / ante bets. The buttons merge into one BUY FEATURE / N OPTIONS button only with 3 or more, and the panel follows any edit of the free game list. This replaces the 2026-12-01 update.
 
 ### 6.2 Re-buy
 

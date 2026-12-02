@@ -52,10 +52,10 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   // 2. this-screen-only edit of a single left button
   const buy1Before = await box('01_base', 'left.bet.0');
   await scope('screen');
-  await dragBy('01_base', 'left.buyN', 40, 300);
+  await dragBy('01_base', 'left.buy.0', 40, 300);
   const o2 = await overrides();
-  check(o2.screens['01_base'] && o2.screens['01_base']['left.buyN'], 'this-screen edit saved under the screen key');
-  const buyRebuy = await box('07_rebuy', 'left.buyN'), buyBase = await box('01_base', 'left.buyN');
+  check(o2.screens['01_base'] && o2.screens['01_base']['left.buy.0'], 'this-screen edit saved under the screen key');
+  const buyRebuy = await box('07_rebuy', 'left.buy.0'), buyBase = await box('01_base', 'left.buy.0');
   check(Math.abs(buyRebuy.y - buyBase.y) > 100, 'this-screen edit does not change other screens');
   const buy1After = await box('01_base', 'left.bet.0');
   check(buy1After.y === buy1Before.y, 'other left buttons stay where they are');
@@ -64,9 +64,9 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   // 3. undo / redo
   const depth = await page.evaluate(() => LayGenD.editor.undoDepth());
   await page.click('#btnUndo'); await settle();
-  check(!((await overrides()).screens['01_base'] || {})['left.buyN'], 'undo removes the last edit');
+  check(!((await overrides()).screens['01_base'] || {})['left.buy.0'], 'undo removes the last edit');
   await page.click('#btnRedo'); await settle();
-  check(((await overrides()).screens['01_base'] || {})['left.buyN'], 'redo restores it');
+  check(((await overrides()).screens['01_base'] || {})['left.buy.0'], 'redo restores it');
   check(await page.evaluate(() => LayGenD.editor.undoDepth()) === depth, 'undo depth unchanged after undo + redo');
 
   // 4. resize the grid from its bottom-right handle
@@ -200,8 +200,8 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(await page.evaluate(() => document.querySelector('#tabs .thumb.active') === document.querySelectorAll('#tabs .thumb')[1]), 'clicking a thumbnail opens that screen');
 
   // 16. problems panel, templates, shortcuts help (ux-improvements 6, 7, 8)
-  await page.selectOption('#templatePick', { label: '4 buy options (Buy Feature popup), 5x4' }); await settle();
-  check(await page.evaluate(() => LayGenD.config.freeGames.length === 4 && LayGenD.config.grid.type === '5x4'), 'template loads its setup');
+  await page.selectOption('#templatePick', { label: '4x4 grid' }); await settle();
+  check(await page.evaluate(() => LayGenD.config.grid.type === '4x4' && LayGenD.computeLayout().cells.length === 16), 'template loads its grid');
   await page.evaluate(() => LayGenD.loadConfig({ betGroups: [{ name: 'Special Bets', options: [] }] })); await page.evaluate(() => LayGenD.sweep()); await settle();
   check(await page.evaluate(() => +document.querySelector('#probCount').textContent >= 1 && document.querySelector('#probCount').classList.contains('w')), 'problems badge counts warnings');
   const jump = page.locator('#warnings div[data-screen]').first();
