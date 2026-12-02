@@ -56,6 +56,9 @@
   #tabs .thumb .ty { font-size:14px; font-weight:800; letter-spacing:.01em; color:var(--text); text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #tabs .thumb .ty b { color:var(--accent); margin-right:5px; }
   #tabs .thumb .nm { font-size:12px; font-weight:600; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:15px; }
+  #form details.sec.flash { animation: secFlash 1.6s ease-out; }
+  #form details.sec[open] { border-color:var(--blue); background:rgba(76,110,245,.06); }
+  @keyframes secFlash { 0% { box-shadow:0 0 0 3px var(--blue); background:rgba(76,110,245,.25); } 100% { box-shadow:0 0 0 0 transparent; } }
   #tabs .thumb.active { border-color:var(--blue); background:var(--panel2); box-shadow:0 0 0 2px rgba(76,110,245,.45); }
   #tabs .thumb.active .ic { background:var(--blue); color:#fff; }
   #tabs .thumb.active .nm { color:var(--text); }
@@ -1820,6 +1823,26 @@ function screenKind(s) {
   return { icon: "base", type: s.label.slice(3), name: "" };
 }
 let sweepTimer = 0;
+/* Clicking a screen opens its section in the left panel, on the right item (Darshan, 2026-12-02). */
+function editorFor(s) {
+  const f = s.file, idx = (list, name) => list.findIndex(x => f.endsWith("_" + slug(x.name)));
+  if (/^(freegame|retrigger|feature-card|confirm-buy)/.test(f)) { const i = idx(cfg.freeGames); return { section: "Free games and buy feature", pick: i >= 0 ? { fg: i } : null }; }
+  if (/^(buy-feature-popup|rebuy)/.test(f)) return { section: "Free games and buy feature" };
+  if (f === "feature-choice") return { section: "Choose your feature" };
+  if (f.startsWith("bet-popup")) { const i = idx(cfg.betGroups); return { section: "Bet groups", pick: i >= 0 ? { bg: i, opt: 0 } : null }; }
+  if (f.startsWith("bigwin")) { const i = idx(cfg.bigWins); return { section: "Big wins", pick: i >= 0 ? { tier: i } : null }; }
+  if (/^(splash|loading|feature-active)/.test(f)) return { section: "Screen styles" };
+  return { section: "Grid" };   // base game
+}
+function openEditorFor(s) {
+  const t = editorFor(s); if (!t) return;
+  openSection = t.section; if (t.pick) Object.assign(formPick, t.pick);
+  buildForm();
+  const d = [...document.querySelectorAll("#form details.sec")].find(d => d.querySelector("summary").textContent === t.section);
+  if (!d) return;
+  d.open = true; d.classList.remove("flash"); void d.offsetWidth; d.classList.add("flash");
+  try { d.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) { d.scrollIntoView(); }
+}
 function refresh() {
   const list = screens();
   if (!list.find(s => s.id === currentScreen)) currentScreen = list[0].id;
@@ -1833,7 +1856,7 @@ function refresh() {
       ic.className = "ic"; ic.innerHTML = SCREEN_ICONS[k.icon];
       ty.className = "ty"; ty.innerHTML = `<b>${s.nn}</b>`; ty.appendChild(document.createTextNode(k.type));
       nm.className = "nm"; nm.textContent = k.name;
-      b.append(ic, ty, nm); b.onclick = () => { currentScreen = s.id; selectedId = null; refresh(); };
+      b.append(ic, ty, nm); b.onclick = () => { currentScreen = s.id; selectedId = null; refresh(); openEditorFor(s); };
       tabs.appendChild(b);
     });
   }

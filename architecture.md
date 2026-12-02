@@ -803,3 +803,9 @@ Darshan: "tell me how to edit it? add a category for this to edit. give me optio
 
 - **Choose your feature** is its own form section: Show the screen, Screen title, Hint under the cards, then a Card picker with Add / Remove and Card title, Value line, Description for the picked card. The cards are their own list (`featureChoice.choices[{name, value, description}]`), 2 to 6, no longer taken from the free games; the "custom choices" switch is gone. Portrait: 1 to 3 cards in a column, 4 to 6 in two columns.
 - **Multiplier holders (throwers, cannons, boxes)** is its own form section, moved out of Optional elements: Show on all screens, Holder look, Number of holders, Holder values.
+
+## 27. Screen click opens its editor (Darshan, 2026-12-02)
+
+Darshan: "when I click on any thumbnail, then it's editor (in left) should automatically gets selected, highlighted and open".
+
+Clicking a screen in the top strip opens its form section, scrolls to it and flashes it blue; the open section keeps a blue border. Map: base game > Grid; Confirm Buy, Buy popup, Re-buy, intro, free game, retrigger, feature card, outro > Free games and buy feature, with that free game picked; Choose your feature > its section; bet popup > Bet groups with that group picked; big win > Big wins with that tier picked; splash, loading, feature active > Screen styles.

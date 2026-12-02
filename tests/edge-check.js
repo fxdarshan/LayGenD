@@ -409,6 +409,18 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(await page.evaluate(() => LayGenD.config.featureChoice.choices.length) === nb0 + 1, 'Add puts a new card on the choice screen');
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // clicking a screen opens its section in the left panel (Darshan, 2026-12-02)
+  await page.evaluate(() => LayGenD.loadConfig({ featureChoice: { enabled: true } })); await page.waitForTimeout(300);
+  const openAfter = async key => { await page.click(`#tabs .thumb[data-id="${key}"]`); await page.waitForTimeout(250);
+    return page.evaluate(() => { const d = [...document.querySelectorAll('#form details.sec')].filter(d => d.open); return { n: d.length, s: d[0] && d[0].querySelector('summary').textContent, pick: d[0] && d[0].querySelector('.pick select') ? d[0].querySelector('.pick select').value : null }; }); };
+  let oe = await openAfter('03_confirm-buy_super-free-spins');
+  check(oe.n === 1 && oe.s === 'Free games and buy feature' && oe.pick === '1', 'Confirm Buy: Super Free Spins opens Free games on that game ' + JSON.stringify(oe));
+  oe = await openAfter('04_feature-choice'); check(oe.s === 'Choose your feature', 'choice screen opens its section ' + JSON.stringify(oe));
+  oe = await openAfter('09_bigwin_superb'); check(oe.s === 'Big wins' && oe.pick === '2', 'big win opens Big wins on that tier ' + JSON.stringify(oe));
+  oe = await openAfter('08_bet-popup_special-bets'); check(oe.s === 'Bet groups', 'bet popup opens Bet groups ' + JSON.stringify(oe));
+  oe = await openAfter('01_base'); check(oe.s === 'Grid', 'base game opens Grid ' + JSON.stringify(oe));
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });

@@ -338,6 +338,13 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | "Multiplier holders (throwers, cannons, boxes)" section with one switch | Done |
 | Checks updated; all three suites pass | Done |
 
+## Phase 20: Screen click opens its editor (Done, 2026-12-02)
+
+| Task | Status |
+|---|---|
+| Screen to section map, picks the right item, scroll and flash | Done |
+| Checks in `tests/edge-check.js`; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map
