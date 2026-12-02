@@ -298,6 +298,7 @@ Screens follow the flow in decision 4: Base game > Buy feature > Free game intro
 | 03 | Confirm Buy | N >= 1 | each buyable feature | N >= 2: base, dim, Confirm modal (back, X, card, CANCEL / YES; title editable). N = 1: base with ribbon centre = Total Bet, dim, price plate with X / check |
 | 04 | Free game intro | per free game | free game | base, dim, intro overlay |
 | 05 | Free game (in play) | per free game | free game | free game scene (8.4) |
+| 05 | Retrigger (extra free spins) | per free game, `retrigger` on (default) | free game | free game scene, dim, framed square over the grid: "+N" (`retriggerSpins`, default 10) and the label (`retriggerLabel`, default FREE SPINS; e.g. RESPINS for other features). Darshan, 2026-12-02 (pref27). Same in landscape and portrait |
 | 06 | Free game outro | per free game | free game | free game scene, dim, outro overlay |
 | 07 | Base game, Re-buy state | N >= 1 | config (`rebuyFeature`) | base scene with Re-buy button |
 | 08 | Bet group popup | per bet group | bet group | base with ribbon message "PLACE YOUR BETS!", dim, cards modal |

@@ -228,6 +228,26 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   }
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Retrigger popup (Darshan, 2026-12-02): "+N FREE SPINS" over the free game, in both orientations
+  const Rt = await page.evaluate(() => {
+    const L = LayGenD, out = {};
+    for (const o of ['landscape', 'portrait']) {
+      L.loadConfig({ orientation: o, freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true, retriggerSpins: 5, retriggerLabel: 'Respins' }] }); L.sweep();
+      const keys = L.screens().map(s => s.key), b = L.sceneBoxes('05_retrigger_free-spins'), grid = b && b.base.find(e => e.id === 'grid'), pop = b && b.overlay.find(e => e.id === 'retrigger');
+      out[o] = { at: keys.indexOf('05_retrigger_free-spins') - keys.indexOf('05_freegame_free-spins'), e: L.errors(), w: L.warnings(), ids: b ? b.overlay.map(e => e.id) : [], over: !!(pop && grid && pop.x >= grid.x && pop.x + pop.w <= grid.x + grid.w && pop.y >= grid.y && pop.y + pop.h <= grid.y + grid.h), mode: b && b.base.some(e => e.id === 'left.fgPanel') };
+    }
+    L.loadConfig({ freeGames: [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true, retrigger: false }] }); out.off = L.screens().some(s => s.key.startsWith('05_retrigger'));
+    L.loadConfig({});
+    return out;
+  });
+  for (const o of ['landscape', 'portrait']) {
+    check(Rt[o].at === 1 && Rt[o].mode, `${o}: retrigger screen follows the free game, over the free game scene`);
+    check(['retrigger', 'retrigger.count', 'retrigger.label'].every(i => Rt[o].ids.includes(i)) && Rt[o].over, `${o}: retrigger popup sits over the grid ${JSON.stringify(Rt[o])}`);
+    check(!Rt[o].e.length && !Rt[o].w.length, `${o}: retrigger screen has no problems ${Rt[o].e} ${Rt[o].w}`);
+  }
+  check(Rt.off === false, 'retrigger popup can be switched off per free game');
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   // Portrait (architecture 21): 999 x 2500 canvas, 999 x 1777 safe area at y 361
   const Pt = await page.evaluate(async () => {
     const L = LayGenD, out = {};

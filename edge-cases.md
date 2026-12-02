@@ -218,6 +218,15 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | 17.4 | Multihold or split-grid with a top-centre logo | Grids start below the logo | Tested (templates) |
 | 17.5 | Manual edit of "grid" in a Multihold game | Moves the base game grid only; the free game grids are grid.0 to grid.3 and are edited on their own | Handled |
 
+## 19. Retrigger popup
+
+| # | Scenario | Expected | Status |
+|---|---|---|---|
+| 19.1 | Retrigger during a free game | Screen 05_retrigger_{feature} right after the free game, popup over the grid, in landscape and portrait | Tested |
+| 19.2 | Retrigger switched off for a feature | No retrigger screen for it | Tested |
+| 19.3 | Extra spins outside 1 to 999, empty label | Clamped; label falls back to FREE SPINS | Handled |
+| 19.4 | Popup resized very small | Text stays inside it | Handled (text fitting) |
+
 ## 18. Portrait (architecture 21)
 
 | # | Scenario | Expected | Status |
