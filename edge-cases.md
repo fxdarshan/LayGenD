@@ -283,6 +283,15 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | A change redraws the form (style, game type, check box) | The open section stays open | edge-check |
 | Style changed while another screen is shown | A screen that uses the style is shown | edge-check |
 
+## 24. Tumble meter (architecture 30)
+
+| Case | Handling | Check |
+|---|---|---|
+| Top-centre logo, jackpot chests, banner slots, holders, tube | Grid moves down; the bar stays clear of all of them | edge-check |
+| Every grid size, logo position and game type, both orientations | Bar inside the play area, only touching the frame | edge-check |
+| Free games only | Base game shows no bar | edge-check |
+| Bad values in an import | Show on back to both, negative tumbles to 0, empty label to TUMBLE WIN | edge-check |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

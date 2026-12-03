@@ -304,6 +304,8 @@ const DEFAULT_CONFIG = {
   jackpots: { enabled: false, style: "bar", tiers: [ { name: "Mini", value: 50 }, { name: "Major", value: 450 }, { name: "Grand", value: 15000 }, { name: "Mega", value: 1500 } ] },
   featureBackdrop: { enabled: false, label: "FEATURE BACKDROP" },
   multiplierTube: { enabled: false, values: ["2x", "15x", "1000x"] },
+  // architecture 30 (Darshan, 2026-12-03; ref66): bar over the top of the reel frame, tumbles and multiplier collected during a win
+  tumbleMeter: { enabled: false, showOn: "both", label: "TUMBLE WIN", tumbles: 3, multiplier: "2x", winX: 2.05 },
   multiplierHolders: { enabled: false, look: "heads", count: 4, values: ["2x", "4x", "8x", "16x"] },  // architecture 23: row under the grid (Hell Butcher, ref63)
   winSummary: { enabled: false, rows: [ { count: 10, amount: 2.00 }, { count: 8, amount: 0.80 } ] },
   bigWins: [ { name: "NICE WIN", multiplier: 10 }, { name: "MEGA WIN", multiplier: 25 }, { name: "SUPERB", multiplier: 50 }, { name: "SENSATIONAL", multiplier: 100 }, { name: "SUPER SENSATIONAL", multiplier: 250 } ],  // Darshan, 2026-12-01
@@ -467,7 +469,7 @@ function computeLayout() {
   const banner = pos === "top-center" && cfg.logo.bannerAboveGrid;
   if (banner) { area.y = 140; area.h = 730; }
   // chests and banner slots are taller rows: keep them clear of a top-centre logo
-  if (pos === "top-center" && !banner && ((cfg.jackpots.enabled && cfg.jackpots.style === "chests") || (cfg.bannerSlots.enabled && cfg.bannerSlots.labels.length))) { area.y = 130; area.h = 740; }
+  if (pos === "top-center" && !banner && ((cfg.jackpots.enabled && cfg.jackpots.style === "chests") || (cfg.bannerSlots.enabled && cfg.bannerSlots.labels.length) || (cfg.tumbleMeter && cfg.tumbleMeter.enabled))) { area.y = 130; area.h = 740; }
   placeGrid(L, area);
 
   // logo
@@ -505,7 +507,9 @@ function placeGrid(L, area) {
   if (cfg.jackpots.enabled) { const jh = cfg.jackpots.style === "chests" ? 130 : 70; L.jackpot = { y: area.y, h: jh }; area.y += jh + 12; area.h -= jh + 12; }
   if (cfg.bannerSlots.enabled && cfg.bannerSlots.labels.length) { L.banners = { y: area.y, h: 64 }; area.y += 76; area.h -= 76; }
   if (cfg.multiplierTube.enabled) { area.w -= 130; }
-  const HR = holderRow(); if (HR) area.h -= HR.h - HR.overlap;   // room for the holders row under the grid
+  const HR = holderRow(); if (HR) area.h -= HR.h - HR.overlap;
+  const TM = cfg.tumbleMeter && cfg.tumbleMeter.enabled ? (PORTRAIT ? 66 : 62) : 0;   // room for the tumble meter over the frame
+  if (TM) { area.y += TM; area.h -= TM; }   // room for the holders row under the grid
 
   // grid frame sized to its cells, centred in the area
   const { cols, rowsPer, variable } = gridSpec(), maxRows = Math.max(...rowsPer);
@@ -522,6 +526,7 @@ function placeGrid(L, area) {
   if (minCell < 60) warnings.add(`Grid cells are ${Math.floor(minCell)} px, smaller than the 60 px minimum.`);
   if (cfg.jackpots.enabled) { L.jackpot.x = frame.x; L.jackpot.w = frame.w; }
   if (L.banners) { L.banners.x = frame.x; L.banners.w = frame.w; }
+  if (TM) { const w = Math.min(frame.w * 0.96, PORTRAIT ? 820 : 760); L.tumble = { x: frame.x + (frame.w - w) / 2, y: frame.y - TM + 4, w, h: TM - 4 }; }
   if (HR) L.holders = { x: frame.x, y: frame.y + frame.h - HR.overlap, w: frame.w, h: HR.h };
   if (cfg.multiplierTube.enabled) L.tube = { x: frame.x + frame.w + 16, y: frame.y, w: 110, h: frame.h };
   if (cfg.featureBackdrop.enabled) {
@@ -618,6 +623,10 @@ function baseElements(state = {}) {
   else if (fgType === "splitGrid") out.push(...splitGridElements(L));
   else out.push(el("grid", L.frame, drawGrid));
   if (L.tube) out.push(el("tube", L.tube, drawTube));
+  if (L.tumble) {
+    const on = cfg.tumbleMeter.showOn, fg = state.mode === "freegame";
+    if (on === "both" || (on === "freegame") === fg) out.push(el("tumbleMeter", L.tumble, drawTumbleMeter, { fields: [{ label: "Label", path: "tumbleMeter.label" }, { label: "Tumbles", path: "tumbleMeter.tumbles", type: "number" }, { label: "Multiplier collected", path: "tumbleMeter.multiplier" }, { label: "Win × bet", path: "tumbleMeter.winX", type: "number" }] }));
+  }
   if (L.holders) {
     const vals = holderValues(), n = vals.length, gap = Math.min(18, L.holders.w * 0.02), hw = (L.holders.w - gap * (n - 1)) / n;
     out.push(el("holders", L.holders, drawHolderRow, { fields: [] }));
@@ -1055,6 +1064,21 @@ function drawLogo(ctx, l, banner) {
   const isTall = l.h > 200;
   textBlock(ctx, cfg.gameName.toUpperCase(), l.x + l.w / 2, l.y + l.h / 2, Math.max(20, l.w - 40), { size: isTall ? 72 : 56, minSize: 8, maxLines: isTall ? 3 : 2, maxH: l.h - 30, color: t.accent, stroke: shade(t.primary, -0.7) });
   text(ctx, "LOGO", l.x + l.w - 16, l.y + l.h - 22, { size: 14, align: "right", color: "rgba(255,255,255,.55)", weight: "700" });
+}
+/* Tumble meter (architecture 30, ref66): label, tumble count, multiplier collected and the tumble win, in one bar over the frame. */
+function drawTumbleMeter(ctx, b) {
+  const T = cfg.tumbleMeter, k = b.h / 58, pad = 18 * k;
+  plate(ctx, b.x, b.y, b.w, b.h, Math.min(12, b.h / 4), G.frameInner, G.frame, 4);
+  const parts = [String(T.label).toUpperCase(), `${T.tumbles} TUMBLE${T.tumbles === 1 ? "" : "S"}`, String(T.multiplier).toUpperCase(), money(T.winX * cfg.baseBet)];
+  const wts = [1.25, 1.05, 0.6, 1.1], sum = wts.reduce((a, c) => a + c, 0), inner = b.w - pad * 2;
+  let x = b.x + pad;
+  parts.forEach((t, i) => {
+    const w = inner * wts[i] / sum, cx = x + w / 2;
+    if (i === 2) { plate(ctx, x + 4, b.y + b.h * 0.16, w - 8, b.h * 0.68, b.h * 0.3, G.panelAlt, G.line, 2); }
+    if (i > 0 && i !== 2) { ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, b.y + b.h * 0.22); ctx.lineTo(x, b.y + b.h * 0.78); ctx.stroke(); ctx.restore(); }
+    text(ctx, t, cx, b.y + b.h / 2 + 1, { size: Math.min(30 * k, b.h * 0.5), minSize: 7, maxW: w - 12, color: i === 0 ? G.textSub : G.textMain, stroke: "rgba(0,0,0,.6)" });
+    x += w;
+  });
 }
 /* Multiplier holders (architecture 23, ref63): a chain behind the figures, then a figure and a value plaque per holder. */
 function drawHolderRow(ctx, b) {
@@ -1670,6 +1694,16 @@ function buildForm() {
     field("Holder values", "multiplierHolders.values", "text", { fmt: () => holderValues().join(", "), parse: v => { const l = listParse(v).slice(0, 8); if (l.length >= 2) cfg.multiplierHolders.count = l.length; return l; }, rebuildOnChange: true })
   ], "A row under the grid holding multipliers, like the chained heads in Hell Butcher. Shows on the base game, free games and every popup behind them."));
 
+  // Tumble meter: bar over the reel frame (Darshan, 2026-12-03, ref66)
+  const tmOn = field("Show on", "tumbleMeter.showOn", "select", { options: ["both", "base", "freegame"], rebuild: true }); tmOn.querySelectorAll("option").forEach(o => o.textContent = { both: "Base game and free games", base: "Base game only", freegame: "Free games only" }[o.value]);
+  F.appendChild(fs("Tumble meter", [
+    field("Show the tumble meter", "tumbleMeter.enabled", "checkbox"), tmOn,
+    field("Label", "tumbleMeter.label"),
+    field("Number of tumbles", "tumbleMeter.tumbles", "number"),
+    field("Multiplier collected", "tumbleMeter.multiplier"),
+    field("Tumble win (× bet)", "tumbleMeter.winX", "number", { step: "0.05" })
+  ], "A bar over the top of the reel frame showing the tumbles during a win, the multiplier collected and the tumble win."));
+
   // bet groups: pick a group, then pick one of its options
   const bgPick = picker("Bet group", "bg", cfg.betGroups.map(g => g.name),
     () => { const used = cfg.betGroups.map(g => g.name), name = ["Special Bets", "Ante Bets", "Super Bets"].find(n => !used.includes(n)) || "Bet Group " + (used.length + 1); cfg.betGroups.push({ name, options: [{ name: "Ante Bet", betMultiplier: 1.25, description: "" }] }); },
@@ -1770,6 +1804,9 @@ function normalise(c) {
   const pick = (v, list) => list.includes(v) ? v : list[0];
   c.styles.bigWin = pick(c.styles.bigWin, STYLE_OPTS.bigWin); c.styles.intro = pick(c.styles.intro, STYLE_OPTS.intro); c.styles.outro = pick(c.styles.outro, STYLE_OPTS.outro);
   c.jackpots.style = pick(c.jackpots.style, STYLE_OPTS.jackpot);
+  { const T = c.tumbleMeter = c.tumbleMeter && typeof c.tumbleMeter === "object" ? c.tumbleMeter : clone(DEFAULT_CONFIG.tumbleMeter);
+    T.enabled = !!T.enabled; T.showOn = pick(T.showOn, ["both", "base", "freegame"]); if (typeof T.label !== "string" || !T.label.trim()) T.label = "TUMBLE WIN";
+    T.tumbles = Math.round(clamp(T.tumbles, 0, 999, 3)); T.multiplier = T.multiplier == null ? "" : String(T.multiplier); T.winX = clamp(T.winX, 0, 1e7, 2.05); }
   { const m = c.multiplierHolders = c.multiplierHolders && typeof c.multiplierHolders === "object" ? c.multiplierHolders : clone(DEFAULT_CONFIG.multiplierHolders); m.enabled = !!m.enabled; m.look = pick(m.look, STYLE_OPTS.holders);
     if (Array.isArray(m.values) && m.values.length > 8) notes.push(`Only the first 8 multiplier holders are used; ${m.values.length - 8} more in the config were left out.`);
     m.count = Math.round(clamp(m.count, 2, 8, 4)); m.values = holderValues(m); }
@@ -1866,6 +1903,7 @@ function screensFor(section) {
   const fg = cfg.freeGames[formPick.fg], bg = cfg.betGroups[formPick.bg], tier = cfg.bigWins[formPick.tier];
   switch (section) {
     case "Grid": case "Logo and mascot": case "Optional elements": case "Bottom ribbon": case "Multiplier holders (throwers, cannons, boxes)": return by(/^base$/);
+    case "Tumble meter": return cfg.tumbleMeter.showOn === "freegame" ? by(/^freegame_/).slice(0, 1) : by(/^base$/);
     case "Free games and buy feature": {
       const own = fg ? list.filter(s => /^(confirm-buy|feature-card|freegame-intro|freegame|retrigger|freegame-outro)_/.test(s.file) && has(s.file, fg.name)) : [];
       return [...own, ...by(/^(buy-feature-popup|rebuy)$/)];

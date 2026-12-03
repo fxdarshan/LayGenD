@@ -822,3 +822,12 @@ Darshan: "what is the use of Screen Styles? I don't see any change when I select
 
 - **Bug:** a setting that redraws the form (styles, game type, check boxes that add fields) made the section close. A section from the old copy of the form reported "opened" after the redraw and closed the new one. Fixed: only sections on the page react.
 - **No visible change:** styles only change certain screens (big wins, intro, outro, free game). Each Screen styles field now names its screens; changing it shows one of them if the preview is elsewhere. Splash, loading and feature active open their own screens. The section hint explains what it does.
+
+## 30. Tumble meter (Darshan, 2026-12-03)
+
+Darshan: "Tumble meter over the reel frame if I want to show the number of tumbles during a win and initial multiplier collected there." Reference: `references/ref66_tumble-meter.png` ("TUMBLE WIN $4.10" bar over the frame).
+
+- Own form section **Tumble meter**: Show the tumble meter, Show on (base game and free games / base only / free games only), Label, Number of tumbles, Multiplier collected, Tumble win (× bet).
+- One bar sitting on top of the reel frame: label, "N TUMBLES", the multiplier in a small pill, and the win amount. Grey wireframe, editable and resizable like any element.
+- The grid moves down to make room (a top-centre logo keeps the grid area from y 130, as with chests). Checked with every grid, logo position, jackpots, banners, holders, tube and game type in both orientations.
+- Config `tumbleMeter { enabled, showOn, label, tumbles, multiplier, winX }`.

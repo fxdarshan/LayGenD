@@ -319,6 +319,41 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(BR[4][0] === 'left.buyN left.bet.0' && BR[4][1], '4 buyables: one Buy Feature button and popup ' + BR[4]);
   check(BR.edit === 'left.buy.0 left.buy.1 left.bet.0', 'turning one of 3 buyables off splits the button again ' + BR.edit);
 
+  // Tumble meter over the frame (architecture 30, Darshan 2026-12-03)
+  const TMc = await page.evaluate(() => {
+    const L = LayGenD, bad = [], seen = { base: 0, fg: 0 };
+    const hit = (A, B) => Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x) > 1 && Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y) > 1;
+    for (const orientation of ['landscape', 'portrait'])
+      for (const grid of ['3x3', '4x4', '5x3', '6x5', '6x6', '8x8', '7col-variable'])
+        for (const pos of ['top-center', 'top-left', 'top-right', 'right-side'])
+          for (const extra of [{}, { jackpots: { enabled: true, style: 'chests' } }, { bannerSlots: { enabled: true }, multiplierHolders: { enabled: true } }, { logo: { bannerAboveGrid: true } }, { multiplierTube: { enabled: true } }])
+            for (const gameType of ['standard', 'multihold', 'splitGrid']) {
+              if (gameType !== 'standard' && (grid !== '6x5' || Object.keys(extra).length)) continue;
+              const conf = { orientation, gameType, grid: { type: grid }, logo: { position: pos }, tumbleMeter: { enabled: true }, ...extra };
+              if (extra.logo) conf.logo = { position: pos, bannerAboveGrid: true };
+              L.loadConfig(conf);
+              const tag = [orientation, grid, pos, JSON.stringify(extra), gameType].join('/');
+              if (L.errors().length) bad.push(tag + ' errors ' + L.errors());
+              for (const s of L.screens().filter(s => /^(01_base|05_freegame_free-spins)$/.test(s.key))) {
+                const els = L.sceneBoxes(s.key).base, tm = els.find(e => e.id === 'tumbleMeter');
+                if (!tm) { bad.push(tag + ' no meter on ' + s.key); continue; }
+                seen[s.key.startsWith('01') ? 'base' : 'fg']++;
+                if (tm.x < -0.5 || tm.y < -0.5 || tm.x + tm.w > L.SAFE_W + 0.5) bad.push(`${tag} meter leaves the play area`);
+                for (const o of els) if (o.id !== 'tumbleMeter' && o.essential && o.id !== 'backdrop' && o.parent !== 'holders' && hit(tm, o)) bad.push(`${tag} meter overlaps ${o.id} on ${s.key}`);
+              }
+            }
+    L.loadConfig({ tumbleMeter: { enabled: true, showOn: 'freegame' } });
+    const fgOnly = !L.sceneBoxes('01_base').base.some(e => e.id === 'tumbleMeter') && L.sceneBoxes('05_freegame_free-spins').base.some(e => e.id === 'tumbleMeter');
+    L.loadConfig({ tumbleMeter: { enabled: true, showOn: 'nope', tumbles: -4, label: '' } }); const T = L.config.tumbleMeter;
+    L.loadConfig({}); const def = !L.sceneBoxes('01_base').base.some(e => e.id === 'tumbleMeter');
+    return { bad: bad.slice(0, 10), nBad: bad.length, seen, fgOnly, T, def };
+  });
+  check(TMc.nBad === 0, `tumble meter sits over the frame, clear of everything else (${TMc.nBad}): ` + TMc.bad.join(' | '));
+  check(TMc.seen.base > 0 && TMc.seen.fg > 0, 'tumble meter on base game and free games ' + JSON.stringify(TMc.seen));
+  check(TMc.fgOnly, 'tumble meter "Free games only" leaves the base game clear');
+  check(TMc.T.showOn === 'both' && TMc.T.tumbles === 0 && TMc.T.label === 'TUMBLE WIN', 'bad tumble meter values are cleaned up ' + JSON.stringify(TMc.T));
+  check(TMc.def, 'tumble meter is off by default');
+
   // Multiplier holders row (architecture 23, edge-cases 21): every look, count, grid, logo, game type and orientation
   const MH = await page.evaluate(() => {
     const L = LayGenD, bad = [], seen = { base: 0, fg: 0 };

@@ -16,6 +16,7 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 - Clicking a screen at the top opens and highlights its section in the left panel (on the right free game, bet group or big win tier). Opening a section does the reverse: its screens are outlined in the strip and the first one is shown.
 - Logo text: Logo and mascot > Logo text (game name).
 - Choose your feature (own section): after the trigger the player picks a feature from 2 to 6 cards; Add / Remove cards and edit each card's title, value line and description.
+- Tumble meter (own section): a bar over the reel frame with the tumble win label, number of tumbles, multiplier collected and win; on base game, free games or both.
 - Multiplier holders (own section, "Show on all screens"): a row of heads, cannons, boxes or plain plaques under the grid holding multipliers (2 to 8, values editable), like Hell Butcher.
 - Projects (📁 button at the top): create, name, open, duplicate and delete projects. Each one saves automatically in your own browser. To share one, use Export project file and send the `.laygend.json` file; a teammate opens it with Import project file.
 

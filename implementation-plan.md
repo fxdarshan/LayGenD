@@ -352,6 +352,13 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Section to screens map, outline and scroll the strip, show the first | Done |
 | Checks in `tests/edge-check.js`; all three suites pass | Done |
 
+## Phase 22: Tumble meter (Done, 2026-12-03)
+
+| Task | Status |
+|---|---|
+| Tumble meter section, bar over the frame, base / free games / both | Done |
+| Checks in `tests/edge-check.js`; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map
