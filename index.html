@@ -1558,6 +1558,7 @@ function fs(title, children, hint) {
   if (hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = hint; body.appendChild(h); }
   children.forEach(c => c && body.appendChild(c));
   f.addEventListener("toggle", () => {
+    if (!f.isConnected) return;   // a section from an older copy of the form (rebuilt while editing) must not close the live one
     if (f.open) { openSection = title; document.querySelectorAll("#form details.sec").forEach(d => { if (d !== f) d.open = false; }); }
     else if (openSection === title) openSection = null;
   });
@@ -1711,17 +1712,19 @@ function buildForm() {
     cfg.gameType === "multihold" ? field("Grids in play (1-4)", "multihold.activeGrids", "number") : null,
     cfg.gameType === "splitGrid" ? field("Respins left", "splitGrid.respins", "number") : null
   ], "Changes the free game screens. Multihold: four grids, the ones not in play are locked. Split-grid: two grids with headers and multiplier markers."));
+  // each field names the screens it changes; editing it shows one of them (Darshan, 2026-12-03: "I don't see any change")
+  const go = (w, re) => { if (w) w.dataset.goto = re; return w; };
   F.appendChild(fs("Screen styles", [
-    styleSel("Big win", "bigWin"), styleSel("Free game intro", "intro"), styleSel("Free game outro", "outro"),
-    styleSel("Free spins panel", "fgPanel"), styleSel("Free game ribbon", "fgRibbon"),
-    field("Splash screen", "startScreens.splash", "checkbox", { rebuild: true }),
-    field("Loading screen", "startScreens.loading", "checkbox", { rebuild: true }),
-    cfg.startScreens.splash ? field("Splash tagline", "startScreens.tagline") : null,
-    cfg.startScreens.splash ? field("Volatility (1-5)", "startScreens.volatility", "number") : null,
-    cfg.startScreens.loading ? field("Provider", "startScreens.provider") : null,
-    field("Feature active screen", "featureActive.enabled", "checkbox", { rebuild: true }),
-    cfg.featureActive.enabled ? field("Feature active banner", "featureActive.label") : null
-  ], "Looks taken from the reference games. Every style stays grey and editable."));
+    go(styleSel("Big win", "bigWin"), "^bigwin_"), go(styleSel("Free game intro", "intro"), "^freegame-intro_"), go(styleSel("Free game outro", "outro"), "^freegame-outro_"),
+    go(styleSel("Free spins panel", "fgPanel"), "^freegame_"), go(styleSel("Free game ribbon", "fgRibbon"), "^freegame_"),
+    go(field("Splash screen", "startScreens.splash", "checkbox", { rebuild: true }), "^splash$"),
+    go(field("Loading screen", "startScreens.loading", "checkbox", { rebuild: true }), "^loading$"),
+    cfg.startScreens.splash ? go(field("Splash tagline", "startScreens.tagline"), "^splash$") : null,
+    cfg.startScreens.splash ? go(field("Volatility (1-5)", "startScreens.volatility", "number"), "^splash$") : null,
+    cfg.startScreens.loading ? go(field("Provider", "startScreens.provider"), "^loading$") : null,
+    go(field("Feature active screen", "featureActive.enabled", "checkbox", { rebuild: true }), "^feature-active$"),
+    cfg.featureActive.enabled ? go(field("Feature active banner", "featureActive.label"), "^feature-active$") : null
+  ], "Changes how the big win, free game intro, outro, free spins panel and ribbon screens look, and adds splash, loading and feature active screens. Changing a setting here shows a screen that uses it."));
 
   F.appendChild(fs("Bottom ribbon", [
     field("Message", "ribbon.message"),
@@ -1845,6 +1848,18 @@ function editorFor(s) {
   if (/^(splash|loading|feature-active)/.test(f)) return { section: "Screen styles" };
   return { section: "Grid" };   // base game
 }
+/* A field with data-goto shows a screen it changes when edited (Screen styles). */
+const gotoFromField = ev => {
+  const w = ev.target.closest && ev.target.closest("[data-goto]"); if (!w) return;
+  const re = new RegExp(w.dataset.goto);
+  setTimeout(() => {
+    const list = screens(), cur = list.find(s => s.id === currentScreen);
+    if (cur && re.test(cur.file)) return;
+    const fg = cfg.freeGames[formPick.fg], t = list.find(s => re.test(s.file) && (!fg || !/^freegame/.test(s.file) || s.file.endsWith("_" + slug(fg.name)))) || list.find(s => re.test(s.file));
+    if (t) { currentScreen = t.id; selectedId = null; refresh(); const b = $("#tabs").querySelector(`.thumb[data-id="${t.id}"]`); if (b) { b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash"); try { b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) {} } }
+  }, 0);
+};
+["input", "change"].forEach(t => $("#form").addEventListener(t, gotoFromField));
 /* Section -> the screens it edits (reverse of editorFor). The first is shown unless the current screen is one of them. */
 function screensFor(section) {
   const list = screens(), has = (f, name) => f.endsWith("_" + slug(name)), by = re => list.filter(s => re.test(s.file));

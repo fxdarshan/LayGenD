@@ -276,6 +276,13 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | Empty title, damaged choices in an import | Title back to default; bad entries dropped | edge-check |
 | Empty logo text | Back to "Game Logo" | manual |
 
+## 23. Form sections while editing (2026-12-03)
+
+| Case | Handling | Check |
+|---|---|---|
+| A change redraws the form (style, game type, check box) | The open section stays open | edge-check |
+| Style changed while another screen is shown | A screen that uses the style is shown | edge-check |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

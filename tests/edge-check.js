@@ -438,6 +438,18 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   rv = await viaSection('Export'); check(rv.cur === '03_confirm-buy_free-spins' && !rv.rel.length, 'Export has no screen: the preview stays ' + JSON.stringify(rv));
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Screen styles stays open while editing and shows the screen a style changes (Darshan, 2026-12-03)
+  await page.locator('#form details.sec > summary', { hasText: 'Screen styles' }).click(); await page.waitForTimeout(300);
+  const stSt = () => page.evaluate(() => ({ open: [...document.querySelectorAll('#form details.sec')].filter(d => d.open).map(d => d.querySelector('summary').textContent).join(), cur: document.querySelector('#tabs .thumb.active').dataset.id }));
+  await page.locator('#form details.sec[open] select').nth(0).selectOption('banner'); await page.waitForTimeout(300);
+  let ss = await stSt(); check(ss.open === 'Screen styles' && ss.cur.startsWith('09_bigwin'), 'big win style: section stays open, a big win is shown ' + JSON.stringify(ss));
+  await page.locator('#form details.sec[open] select').nth(2).selectOption('plaque'); await page.waitForTimeout(300);
+  ss = await stSt(); check(ss.open === 'Screen styles' && ss.cur.startsWith('06_freegame-outro'), 'outro style: section stays open, an outro is shown ' + JSON.stringify(ss));
+  await page.locator('#form details.sec > summary', { hasText: 'Game type' }).click(); await page.waitForTimeout(300);
+  await page.locator('#form details.sec[open] select').first().selectOption('multihold'); await page.waitForTimeout(300);
+  ss = await stSt(); check(ss.open === 'Game type', 'Game type stays open after a change ' + JSON.stringify(ss));
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });

@@ -815,3 +815,10 @@ Clicking a screen in the top strip opens its form section, scrolls to it and fla
 Darshan: "there should be a reverse interactivity as well. like when I click on any editable category, it should take me to top thumbnails as well."
 
 Opening a section by hand (or picking another free game, bet group or tier in it) outlines its screens in the strip in blue, flashes them and scrolls the strip to them. If the screen shown is not one of them, the first one opens. Map: Grid, Logo and mascot, Optional elements, Bottom ribbon, Multiplier holders > base game; Free games and buy feature > the picked free game's Confirm Buy, feature card, intro, free game, retrigger, outro, plus Buy popup and Re-buy; Choose your feature > its screen; Bet groups > the picked group's popup; Big wins > the picked tier; Game type > the picked free game's screen; Screen styles > loading, splash, every big win, intro, free game, outro and feature active screen. Export and Config JSON have no screen, so the preview stays as it is. Sections opened by a screen click (s27) do not jump back.
+
+## 29. Screen styles fix (Darshan, 2026-12-03)
+
+Darshan: "what is the use of Screen Styles? I don't see any change when I select anything. this simply closes whenever I click or select anything. It should stay there open".
+
+- **Bug:** a setting that redraws the form (styles, game type, check boxes that add fields) made the section close. A section from the old copy of the form reported "opened" after the redraw and closed the new one. Fixed: only sections on the page react.
+- **No visible change:** styles only change certain screens (big wins, intro, outro, free game). Each Screen styles field now names its screens; changing it shows one of them if the preview is elsewhere. Splash, loading and feature active open their own screens. The section hint explains what it does.
