@@ -176,6 +176,7 @@
         <label>Y <input type="number" id="insY" step="1"></label>
         <label>W <input type="number" id="insW" step="1"></label>
         <label>H <input type="number" id="insH" step="1"></label>
+        <label title="Rotation in degrees">R° <input type="number" id="insR" step="1"></label>
         <label><input type="checkbox" id="insVis"> Visible</label>
         <button id="insCentreH" title="Centre horizontally in its container (C)">Centre ↔</button>
         <button id="insCentreV" title="Centre vertically in its container (V)">Centre ↕</button>
@@ -183,7 +184,7 @@
         <button id="insResetAll">Reset all edits</button>
       </div>
       <div class="toolbar" id="insFields"></div>
-      <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other (pink: elements, green: container edges, yellow: container centre, which pulls hardest); hold Alt to move freely. Centre ↔ / Centre ↕ (keys C / V) centre the selection in its container. Every adjusted element shows a ↺ button at its top-right corner (red: edited for all screens, orange: this screen only); click it to reset that element. Arrow keys nudge 1 px, Shift + arrow 10 px.</div>
+      <div class="hint">Click an element in the preview to select it. Drag to move, drag a handle to resize (Shift keeps the shape). Elements snap to the edges, middles, top and bottom of the safe area, their container and each other (pink: elements, green: container edges, yellow: container centre, which pulls hardest); hold Alt to move freely. Centre ↔ / Centre ↕ (keys C / V) centre the selection in its container. Every adjusted element shows a ↺ button at its top-right corner (red: edited for all screens, orange: this screen only); click it to reset that element. Arrow keys nudge 1 px, Shift + arrow 10 px. Select several: Ctrl / Cmd / Shift + click, or drag a box on an empty part of the preview; then drag to move them together, drag a handle to scale the group, and drag the round knob above the selection to rotate (Shift: 15° steps). R° sets the rotation.</div>
     </div>
     <details id="problems" open><summary id="probSummary">Problems</summary><div id="warnings"></div></details>
   </section>
@@ -898,7 +899,7 @@ function bigWinElements(tier) {
 function checkSafeArea(elements, screenLabel) {
   for (const e of elements) {
     if (!e.essential) continue;
-    const b = e.box;
+    const b = e.rot || e.prot ? worldBox(e) : e.box;   // a turned element counts with its corners
     if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > SAFE_W + 0.5 || b.y + b.h > SAFE_H + 0.5) errors.add(`"${e.id}" is outside the safe area${screenLabel ? " on " + screenLabel : ""}.`);
   }
 }
@@ -1400,7 +1401,14 @@ function sceneOf(screen) {
   checkOverlaps(base, screen.label); checkOverlaps(overlay, screen.label);
   return { base, overlay, screen };
 }
-function drawElements(ctx, list) { ctx.save(); ctx.translate(SAFE_X, SAFE_Y); for (const e of list) if (!e.hidden) e.draw(ctx, e.box, e); ctx.restore(); }
+/* Rotation (Darshan, 2026-12-03): an element turns about its own centre; parts of a turned popup turn with it. */
+function rotAbout(ctx, cx, cy, deg) { ctx.translate(cx, cy); ctx.rotate(deg * Math.PI / 180); ctx.translate(-cx, -cy); }
+function applyRot(ctx, e) { if (e.prot) rotAbout(ctx, e.prot.cx, e.prot.cy, e.prot.a); if (e.rot) rotAbout(ctx, e.box.x + e.box.w / 2, e.box.y + e.box.h / 2, e.rot); }
+function drawElements(ctx, list) {
+  ctx.save(); ctx.translate(SAFE_X, SAFE_Y);
+  for (const e of list) { if (e.hidden) continue; if (e.rot || e.prot) { ctx.save(); applyRot(ctx, e); e.draw(ctx, e.box, e); ctx.restore(); } else e.draw(ctx, e.box, e); }
+  ctx.restore();
+}
 
 /* ---------- manual edits: overrides (architecture 17) ---------- */
 /* "All screens" key: base elements by id; popup parts by screen type, e.g. "04:overlay.title" */
@@ -1431,6 +1439,8 @@ function applyOverrides(screen, list, layer) {
     if (typeof o.y === "number") b.y = p ? p.box.y + o.y : o.y;
     if (moved) b = clampBox(b, limitBoxOf(e));                    // an edit can never leave the safe area
     e.box = b;
+    e.rot = typeof o.r === "number" && isFinite(o.r) ? o.r : 0;
+    e.prot = p && (p.rot || p.prot) ? { a: (p.rot || 0) + (p.prot ? p.prot.a : 0), cx: p.box.x + p.box.w / 2, cy: p.box.y + p.box.h / 2 } : null;
     e.hidden = o.visible === false || !!(p && p.hidden);
     byId[e.id] = e;
   }
@@ -1886,7 +1896,7 @@ const gotoFromField = ev => {
     const list = screens(), cur = list.find(s => s.id === currentScreen);
     if (cur && re.test(cur.file)) return;
     const fg = cfg.freeGames[formPick.fg], t = list.find(s => re.test(s.file) && (!fg || !/^freegame/.test(s.file) || s.file.endsWith("_" + slug(fg.name)))) || list.find(s => re.test(s.file));
-    if (t) { currentScreen = t.id; selectedId = null; refresh(); const b = $("#tabs").querySelector(`.thumb[data-id="${t.id}"]`); if (b) { b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash"); try { b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) {} } }
+    if (t) { currentScreen = t.id; selectOnly(null); refresh(); const b = $("#tabs").querySelector(`.thumb[data-id="${t.id}"]`); if (b) { b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash"); try { b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) {} } }
   }, 0);
 };
 ["input", "change"].forEach(t => $("#form").addEventListener(t, gotoFromField));
@@ -1913,7 +1923,7 @@ function showScreensFor(section) {
   const rel = screensFor(section), tabs = $("#tabs");
   tabs.querySelectorAll(".thumb.rel").forEach(b => b.classList.remove("rel", "flash"));
   if (!rel.length) return;
-  if (!rel.some(s => s.id === currentScreen)) { currentScreen = rel[0].id; selectedId = null; refresh(); }
+  if (!rel.some(s => s.id === currentScreen)) { currentScreen = rel[0].id; selectOnly(null); refresh(); }
   rel.forEach(s => { const b = tabs.querySelector(`.thumb[data-id="${s.id}"]`); if (b) { b.classList.add("rel"); void b.offsetWidth; b.classList.add("flash"); } });
   const act = tabs.querySelector(`.thumb[data-id="${currentScreen}"]`);
   if (act) try { act.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) { act.scrollIntoView(); }
@@ -1941,7 +1951,7 @@ function refresh() {
       ic.className = "ic"; ic.innerHTML = SCREEN_ICONS[k.icon];
       ty.className = "ty"; ty.innerHTML = `<b>${s.nn}</b>`; ty.appendChild(document.createTextNode(k.type));
       nm.className = "nm"; nm.textContent = k.name;
-      b.append(ic, ty, nm); b.onclick = () => { currentScreen = s.id; selectedId = null; refresh(); openEditorFor(s); };
+      b.append(ic, ty, nm); b.onclick = () => { currentScreen = s.id; selectOnly(null); refresh(); openEditorFor(s); };
       tabs.appendChild(b);
     });
   }
@@ -1993,10 +2003,10 @@ function sweep() {
 }
 
 $("#ovPreview").onchange = refresh;
-$("#warnings").addEventListener("click", ev => { const d = ev.target.closest("[data-screen]"); if (!d) return; currentScreen = d.dataset.screen; selectedId = null; refresh(); $("#stageWrap").scrollIntoView({ block: "nearest" }); });
+$("#warnings").addEventListener("click", ev => { const d = ev.target.closest("[data-screen]"); if (!d) return; currentScreen = d.dataset.screen; selectOnly(null); refresh(); $("#stageWrap").scrollIntoView({ block: "nearest" }); });
 $("#btnProblems").onclick = () => { const p = $("#problems"); p.open = true; p.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
 $("#btnHelp").onclick = () => $("#help").showModal();
-function goScreen(dir) { const l = screens(), i = l.findIndex(s => s.id === currentScreen); const n = l[(i + dir + l.length) % l.length]; if (n) { currentScreen = n.id; selectedId = null; refresh(); } }
+function goScreen(dir) { const l = screens(), i = l.findIndex(s => s.id === currentScreen); const n = l[(i + dir + l.length) % l.length]; if (n) { currentScreen = n.id; selectOnly(null); refresh(); } }
 /* Zoom: Fit (default) or a fixed scale of the 2500 x 999 canvas, scrolled inside its frame. */
 let zoom = 0;   // 0 = fit
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2];
@@ -2015,7 +2025,7 @@ function zoomStep(dir) {
 /* Orientation switch (architecture 21): the same setup, laid out for landscape or portrait. */
 function setOrientationUI(o) {
   if (cfg.orientation === o) return;
-  cfg.orientation = o; setOrientation(o); selectedId = null; checkpoint(); onChange(true);
+  cfg.orientation = o; setOrientation(o); selectOnly(null); checkpoint(); onChange(true);
   notice(o === "portrait" ? "Portrait: 999 × 2500, safe area 999 × 1777. Manual edits are kept separately for each orientation." : "Landscape: 2500 × 999, safe area 1777 × 999.");
 }
 function syncOrientUI() { $("#oLand").classList.toggle("on", !PORTRAIT); $("#oPort").classList.toggle("on", PORTRAIT); $("#subTitle").textContent = `Slot mockup generator · ${W} × ${H} · safe area ${SAFE_W} × ${SAFE_H}`; }
@@ -2080,7 +2090,7 @@ function openProject(id) {
   const cur = curProject(); if (cur && cur.id !== id) { cur.cfg = clone(cfg); }
   projects.current = id; storeProjects();
   normalise.loading = true; try { cfg = normalise(deepMerge(DEFAULT_CONFIG, p.cfg)); } finally { normalise.loading = false; }
-  undoStack = []; redoStack = []; lastCommitted = null; selectedId = null;
+  undoStack = []; redoStack = []; lastCommitted = null; selectOnly(null);
   buildForm(); refresh(); checkpoint(); showProjectName(); showSaved();
 }
 function restoreAutosave() {
@@ -2144,7 +2154,8 @@ $("#projFile").onchange = async () => {
    EDITOR: selection, drag and drop, snapping, inspector, undo (architecture 17)
    ========================================================================= */
 let currentScene = null;        // scene shown in the preview (elements with final boxes)
-let selectedId = null;          // selected element id on the current screen
+let selectedId = null;          // selected element id on the current screen (the primary one when several are selected)
+let extraSel = [];              // further selected ids: Ctrl / Cmd / Shift + click or a drag box (Darshan, 2026-12-03)
 let drag = null;                // active drag state
 let guides = [];                // snap guide lines shown while dragging
 const SNAP = 8, HANDLE = 12;
@@ -2199,7 +2210,45 @@ function hitTest(p) {
   // topmost first: popup parts, popup, then the base scene
   const covered = currentScene && currentScene.screen.base && currentScene.screen.base.fullscreen;   // full-screen big win hides the game
   const order = [...(currentScene ? currentScene.overlay : []).slice().reverse(), ...(currentScene && !covered ? currentScene.base : []).slice().reverse()];
-  return order.find(e => e.selectable && !e.hidden && inBox(p, e.box)) || null;
+  return order.find(e => e.selectable && !e.hidden && inBox(localPt(p, e), e.box)) || null;
+}
+/* rotation helpers: a point turned about a centre; a pointer in an element's own (unturned) frame */
+function rotPt(p, c, deg) { const a = deg * Math.PI / 180, dx = p.x - c.x, dy = p.y - c.y; return { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: c.y + dx * Math.sin(a) + dy * Math.cos(a) }; }
+const centreOf = b => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+function localPt(p, e) {
+  let q = p;
+  if (e.prot) q = rotPt(q, { x: e.prot.cx, y: e.prot.cy }, -e.prot.a);
+  if (e.rot) q = rotPt(q, centreOf(e.box), -e.rot);
+  return { ...q, k: p.k };
+}
+/* world bounding box of an element, turned corners included */
+function worldBox(e) {
+  const b = e.box, pts = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => {
+    let q = { x, y }; if (e.rot) q = rotPt(q, centreOf(b), e.rot); if (e.prot) q = rotPt(q, { x: e.prot.cx, y: e.prot.cy }, e.prot.a); return q; });
+  const xs = pts.map(q => q.x), ys = pts.map(q => q.y), x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+const unionBox = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
+/* the selection: primary first; parts whose popup is also selected follow it and are left out */
+function selection() {
+  const ids = [...new Set([selectedId, ...extraSel].filter(Boolean))], els = ids.map(findEl).filter(Boolean);
+  const set = new Set(els.map(e => e.id));
+  return els.filter(e => !(e.parent && set.has(e.parent)));
+}
+const isMulti = () => selection().length > 1;
+function selectOnly(id) { selectedId = id; extraSel = []; }
+/* the frame the handles sit on: one element in its own turned frame, or the box around a group */
+function selFrame() {
+  const sel = selection(); if (!sel.length) return null;
+  if (sel.length === 1) { const e = sel[0]; return { e, box: e.box, single: true, resizable: e.resizable && e.editable && !e.hidden, editable: e.editable && !e.hidden }; }
+  const ed = sel.filter(e => e.editable);
+  return { box: unionBox(sel.map(worldBox)), single: false, resizable: ed.length > 0, editable: ed.length > 0 };
+}
+const ROT_GAP = 34;   // rotate knob distance above the frame (screen px)
+function frameLocal(p, F) { return F.single ? localPt(p, F.e) : p; }
+function rotKnob(F, k) {   // above the frame; below it when the frame touches the top of the canvas
+  const up = F.box.y - ROT_GAP * k;
+  return { x: F.box.x + F.box.w / 2, y: up < -SAFE_Y + 12 * k ? F.box.y + F.box.h + ROT_GAP * k : up };
 }
 
 /* snapping: safe area edges and centre lines, and edges / centres of other elements (Q4) */
@@ -2211,7 +2260,7 @@ function containerOf(self) {
   const p = self.parent && findEl(self.parent);
   return p ? p.box : { x: 0, y: 0, w: SAFE_W, h: RIBBON.y };   // popup parts: their popup; others: the play area above the ribbon
 }
-function snapLines(self) {
+function snapLines(self, skip = new Set()) {
   const xs = [], ys = [];
   const addBox = (b, kind, centreKind = kind) => {
     xs.push({ v: b.x, kind }, { v: b.x + b.w / 2, kind: centreKind }, { v: b.x + b.w, kind });
@@ -2220,7 +2269,7 @@ function snapLines(self) {
   addBox({ x: 0, y: 0, w: SAFE_W, h: SAFE_H }, "safe");
   addBox(containerOf(self), "container", "centre");
   for (const e of allEls()) {
-    if (e === self || e.hidden || !e.essential || e.parent === self.id) continue;
+    if (e === self || e.hidden || !e.essential || e.parent === self.id || skip.has(e.id) || (e.parent && skip.has(e.parent))) continue;
     if (e.layer !== self.layer) continue;
     if (e.id === "ribbon") { ys.push({ v: RIBBON.y, kind: "safe" }); continue; }   // the top of the ribbon
     addBox(e.box, "element");
@@ -2238,6 +2287,12 @@ function snap1(vals, lines) {  // best offset to move any of vals onto a line; c
 }
 /* Centre the selected element in its container (inspector buttons and C / V keys). */
 function centreSelected(axis) {
+  if (isMulti()) {   // a group centres as one block in the play area
+    const sel = selection().filter(e => e.editable), g = unionBox(sel.map(worldBox)), c = containerOf(sel[0]);
+    const dx = axis !== "v" ? c.x + (c.w - g.w) / 2 - g.x : 0, dy = axis !== "h" ? c.y + (c.h - g.h) / 2 - g.y : 0;
+    sel.forEach(e => { const b = clampBox({ ...e.box, x: e.box.x + dx, y: e.box.y + dy }, limitBoxOf(e)); writeOverride(e, { x: Math.round(b.x), y: Math.round(b.y) }); });
+    renderStage(); checkpoint(); onChange(false); return;
+  }
   const e = selectedId && findEl(selectedId); if (!e || !e.editable) return;
   const c = containerOf(e), b = { ...e.box };
   if (axis !== "v") b.x = c.x + (c.w - b.w) / 2;
@@ -2266,16 +2321,29 @@ function resetFromButton(e) {
   notice(`"${e.id}" reset to its original position${e.source === "all" ? " on all screens" : " on this screen"}.`);
 }
 function drawSelection() {
-  const e = selectedId && findEl(selectedId);
   const ctx = stage.getContext("2d"), r = stage.getBoundingClientRect(), k = W / Math.max(1, r.width);
   ctx.save(); ctx.translate(SAFE_X, SAFE_Y);
   ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 1.5 * k; ctx.setLineDash([6 * k, 4 * k]);
   for (const g of guides) { ctx.strokeStyle = g.kind === "centre" ? "#ffd43b" : g.kind === "container" ? "#69db7c" : "#ff4fd8"; ctx.beginPath(); if (g.x !== undefined) { ctx.moveTo(g.x, 0); ctx.lineTo(g.x, H); } else { ctx.moveTo(-SAFE_X, g.y); ctx.lineTo(SAFE_W + SAFE_X, g.y); } ctx.stroke(); }
   ctx.setLineDash([]);
-  if (e) {
-    const b = e.box;
-    ctx.strokeStyle = e.hidden ? "#ff9f43" : "#00e5ff"; ctx.lineWidth = 2.5 * k; ctx.strokeRect(b.x, b.y, b.w, b.h);
-    if (e.resizable && !e.hidden) for (const h of handlesOf(b)) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#007a8a"; ctx.lineWidth = 1.5 * k; ctx.fillRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); ctx.strokeRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); }
+  const F = selFrame();
+  if (F) {
+    const sel = selection();
+    if (!F.single) for (const m of sel) { ctx.save(); applyRot(ctx, m); ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = 1.5 * k; ctx.setLineDash([5 * k, 4 * k]); ctx.strokeRect(m.box.x, m.box.y, m.box.w, m.box.h); ctx.restore(); }
+    ctx.save(); if (F.single) applyRot(ctx, F.e);
+    const b = F.box;
+    ctx.strokeStyle = F.single && F.e.hidden ? "#ff9f43" : "#00e5ff"; ctx.lineWidth = 2.5 * k; ctx.strokeRect(b.x, b.y, b.w, b.h);
+    if (F.resizable) for (const h of handlesOf(b)) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#007a8a"; ctx.lineWidth = 1.5 * k; ctx.fillRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); ctx.strokeRect(h.x - HANDLE * k / 2, h.y - HANDLE * k / 2, HANDLE * k, HANDLE * k); }
+    if (F.editable) {   // round rotate knob above the top edge
+      const kn = rotKnob(F, k);
+      ctx.beginPath(); ctx.moveTo(b.x + b.w / 2, kn.y < b.y ? b.y : b.y + b.h); ctx.lineTo(kn.x, kn.y); ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = 1.5 * k; ctx.stroke();
+      ctx.beginPath(); ctx.arc(kn.x, kn.y, 8 * k, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.strokeStyle = "#007a8a"; ctx.lineWidth = 2 * k; ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (drag && drag.mode === "marquee") {
+    const m = drag.rectBox; ctx.fillStyle = "rgba(0,229,255,.12)"; ctx.fillRect(m.x, m.y, m.w, m.h);
+    ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = 1.5 * k; ctx.setLineDash([6 * k, 4 * k]); ctx.strokeRect(m.x, m.y, m.w, m.h); ctx.setLineDash([]);
   }
   if (!drag) for (const rb of resetButtons()) {   // hidden while dragging so it never gets in the way
     ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.r, 0, Math.PI * 2);
@@ -2290,69 +2358,147 @@ function renderStage() {
   if (stage.width !== W || stage.height !== H) { stage.width = W; stage.height = H; syncOrientUI(); if (!zoom) setZoom(0); }   // orientation changed
   currentScene = render(stage, s, $("#ovPreview").checked);
   if (selectedId && !findEl(selectedId)) selectedId = null;
+  extraSel = extraSel.filter(id => id !== selectedId && findEl(id));
+  if (!selectedId && extraSel.length) selectedId = extraSel.shift();
   drawSelection(); updateInspector();
 }
 
+stage.addEventListener("contextmenu", ev => ev.preventDefault());   // Ctrl + click on a Mac must not open a menu
+const addKey = ev => ev.ctrlKey || ev.metaKey || ev.shiftKey;
+function onHandleOf(p, F) {
+  if (!F || !F.resizable) return null;
+  const q = frameLocal(p, F);
+  return handlesOf(F.box).find(h => Math.abs(q.x - h.x) <= HANDLE * p.k && Math.abs(q.y - h.y) <= HANDLE * p.k) || null;
+}
+function onKnob(p, F) { if (!F || !F.editable) return false; const q = frameLocal(p, F), kn = rotKnob(F, p.k); return Math.hypot(q.x - kn.x, q.y - kn.y) <= 12 * p.k; }
+function startDrag(ev, mode, p, extra = {}) {
+  const sel = selection().filter(e => e.editable), F = selFrame();
+  drag = { mode, start: p, moved: false, rect: stage.getBoundingClientRect(), frame0: F && { ...F.box }, items: sel.map(e => ({ id: e.id, box0: { ...e.box }, rot0: e.rot || 0, world0: worldBox(e) })), ...extra };
+  stage.setPointerCapture(ev.pointerId);
+}
 stage.addEventListener("pointerdown", ev => {
-  const p = toSafe(ev), sel = selectedId && findEl(selectedId);
-  const onSelHandle = sel && sel.resizable && !sel.hidden && handlesOf(sel.box).some(h => Math.abs(p.x - h.x) <= HANDLE * p.k / 2 && Math.abs(p.y - h.y) <= HANDLE * p.k / 2);
-  const rb = !onSelHandle && resetButtons().reverse().find(b => Math.hypot(p.x - b.cx, p.y - b.cy) <= b.r * 1.25);
-  if (rb) { ev.preventDefault(); selectedId = rb.e.id; resetFromButton(rb.e); return; }
-  let handle = null;
-  if (sel && sel.resizable && !sel.hidden) handle = handlesOf(sel.box).find(h => Math.abs(p.x - h.x) <= HANDLE * p.k && Math.abs(p.y - h.y) <= HANDLE * p.k);
-  const target = handle ? sel : hitTest(p);
-  selectedId = target ? target.id : null;
+  if (ev.button !== 0) return;
+  const p = toSafe(ev), F = selFrame();
+  const knob0 = onKnob(p, F), strict = F && F.resizable && handlesOf(F.box).some(h => { const q = frameLocal(p, F); return Math.abs(q.x - h.x) <= HANDLE * p.k / 2 && Math.abs(q.y - h.y) <= HANDLE * p.k / 2; });
+  const rb = !strict && !knob0 && resetButtons().reverse().find(b => Math.hypot(p.x - b.cx, p.y - b.cy) <= b.r * 1.25);
+  const handle = !rb && onHandleOf(p, F), knob = !rb && !handle && knob0;
+  if (rb) { ev.preventDefault(); selectOnly(rb.e.id); resetFromButton(rb.e); return; }
+  if (knob) { startDrag(ev, "rotate", p, { c: F.single ? rotPt(centreOf(F.box), F.e.prot ? { x: F.e.prot.cx, y: F.e.prot.cy } : centreOf(F.box), F.e.prot ? F.e.prot.a : 0) : centreOf(F.box) }); renderStage(); return; }
+  if (handle) { startDrag(ev, F.single ? "resize" : "scale", p, { handle: handle.name }); renderStage(); return; }
+  const target = hitTest(p);
+  if (!target) {   // empty canvas: drag a box to select several elements
+    if (!addKey(ev)) selectOnly(null);
+    drag = { mode: "marquee", start: p, moved: false, add: addKey(ev), rect: stage.getBoundingClientRect(), rectBox: { x: p.x, y: p.y, w: 0, h: 0 } };
+    stage.setPointerCapture(ev.pointerId); renderStage(); return;
+  }
+  const inSel = selection().some(e => e.id === target.id);
+  if (addKey(ev)) {   // Ctrl / Cmd / Shift + click adds or removes an element
+    if (inSel && (selectedId === target.id || extraSel.includes(target.id))) {
+      if (selectedId === target.id) { selectedId = extraSel.shift() || null; } else extraSel = extraSel.filter(id => id !== target.id);
+      renderStage(); return;
+    }
+    if (!target.editable) { renderStage(); return; }
+    if (selectedId) extraSel.push(target.id); else selectedId = target.id;
+  } else if (!inSel) selectOnly(target.id);
   syncScope(target);
-  if (target && target.editable) { drag = { id: target.id, handle: handle ? handle.name : null, start: p, box0: { ...target.box }, moved: false, rect: stage.getBoundingClientRect() }; stage.setPointerCapture(ev.pointerId); }
+  if (target.editable) startDrag(ev, "move", p);
   renderStage();
 });
+function snapBox(b, L, guidesOut) {
+  const sx = snap1([b.x, b.x + b.w / 2, b.x + b.w], L.xs), sy = snap1([b.y, b.y + b.h / 2, b.y + b.h], L.ys);
+  if (sx) guidesOut.push({ x: sx.l, kind: sx.kind }); if (sy) guidesOut.push({ y: sy.l, kind: sy.kind });
+  return { dx: sx ? sx.d : 0, dy: sy ? sy.d : 0 };
+}
+/* new box from a handle drag on box b0 by (dx, dy); edges snap when lines are given; Shift keeps the shape on corners */
+function resizeBox(b0, h, dx, dy, L, shift) {
+  let x1 = b0.x, y1 = b0.y, x2 = b0.x + b0.w, y2 = b0.y + b0.h;
+  if (h.includes("w")) x1 += dx; if (h.includes("e")) x2 += dx; if (h.includes("n")) y1 += dy; if (h.includes("s")) y2 += dy;
+  if (L) {
+    if (h.includes("w")) { const s1 = snap1([x1], L.xs); if (s1) { x1 += s1.d; guides.push({ x: s1.l, kind: s1.kind }); } }
+    if (h.includes("e")) { const s1 = snap1([x2], L.xs); if (s1) { x2 += s1.d; guides.push({ x: s1.l, kind: s1.kind }); } }
+    if (h.includes("n")) { const s1 = snap1([y1], L.ys); if (s1) { y1 += s1.d; guides.push({ y: s1.l, kind: s1.kind }); } }
+    if (h.includes("s")) { const s1 = snap1([y2], L.ys); if (s1) { y2 += s1.d; guides.push({ y: s1.l, kind: s1.kind }); } }
+  }
+  const b = { x: Math.min(x1, x2 - 10), y: Math.min(y1, y2 - 10), w: Math.max(10, x2 - x1), h: Math.max(10, y2 - y1) };
+  if (shift && h.length === 2) {
+    const ratio = b0.w / b0.h;
+    if (b.w / b.h > ratio) b.w = b.h * ratio; else b.h = b.w / ratio;
+    if (h.includes("w")) b.x = x2 - b.w;
+    if (h.includes("n")) b.y = y2 - b.h;
+  }
+  return b;
+}
+const normDeg = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return Math.abs(a) < 1e-6 ? 0 : Math.round(a * 10) / 10; };
 stage.addEventListener("pointermove", ev => {
   const p = toSafe(ev);
   if (!drag) {
-    const sel = selectedId && findEl(selectedId);
-    const onHandle = sel && sel.resizable && !sel.hidden && handlesOf(sel.box).find(h => Math.abs(p.x - h.x) <= HANDLE * p.k && Math.abs(p.y - h.y) <= HANDLE * p.k);
+    const F = selFrame(), h = onHandleOf(p, F);
     if (resetButtons().some(b => Math.hypot(p.x - b.cx, p.y - b.cy) <= b.r * 1.25)) { stage.style.cursor = "pointer"; stage.title = "Reset this element to its original position"; return; }
+    if (onKnob(p, F)) { stage.style.cursor = "grab"; stage.title = "Drag to rotate (Shift: 15° steps)"; return; }
     stage.title = "";
-    stage.style.cursor = onHandle ? (["n", "s"].includes(onHandle.name) ? "ns-resize" : ["e", "w"].includes(onHandle.name) ? "ew-resize" : ["nw", "se"].includes(onHandle.name) ? "nwse-resize" : "nesw-resize") : (h => h ? (h.editable ? "move" : "pointer") : "default")(hitTest(p));
+    stage.style.cursor = h ? (["n", "s"].includes(h.name) ? "ns-resize" : ["e", "w"].includes(h.name) ? "ew-resize" : ["nw", "se"].includes(h.name) ? "nwse-resize" : "nesw-resize") : (t => t ? (t.editable ? "move" : "pointer") : "crosshair")(hitTest(p));
     return;
   }
-  const e = findEl(drag.id); if (!e) return;
   let dx = p.x - drag.start.x, dy = p.y - drag.start.y;
   if (!drag.moved && Math.hypot(dx, dy) < 2 * p.k) return;
-  drag.moved = true;
-  const b0 = drag.box0; let b;
-  guides = [];
-  const L = ev.altKey ? null : snapLines(e);
-  if (!drag.handle) {
-    b = { x: b0.x + dx, y: b0.y + dy, w: b0.w, h: b0.h };
-    if (L) {
-      const sx = snap1([b.x, b.x + b.w / 2, b.x + b.w], L.xs), sy = snap1([b.y, b.y + b.h / 2, b.y + b.h], L.ys);
-      if (sx) { b.x += sx.d; guides.push({ x: sx.l, kind: sx.kind }); }
-      if (sy) { b.y += sy.d; guides.push({ y: sy.l, kind: sy.kind }); }
+  drag.moved = true; guides = [];
+  if (drag.mode === "marquee") { drag.rectBox = { x: Math.min(p.x, drag.start.x), y: Math.min(p.y, drag.start.y), w: Math.abs(dx), h: Math.abs(dy) }; renderStage(); return; }
+  const items = drag.items.map(it => ({ ...it, e: findEl(it.id) })).filter(it => it.e); if (!items.length) return;
+  const skip = new Set(items.map(it => it.id)), prim = items[0].e;
+  if (drag.mode === "move") {
+    if (!ev.altKey) { const L = snapLines(prim, skip), g = items.length > 1 ? unionBox(items.map(it => it.world0)) : items[0].box0, sn = snapBox({ ...g, x: g.x + dx, y: g.y + dy }, L, guides); dx += sn.dx; dy += sn.dy; }
+    for (const it of items) { const b = clampBox({ ...it.box0, x: it.box0.x + dx, y: it.box0.y + dy }, limitBoxOf(it.e)); writeOverride(it.e, { x: Math.round(b.x), y: Math.round(b.y) }); }
+  } else if (drag.mode === "resize") {
+    const it = items[0], e = it.e, turned = (e.rot || 0) + (e.prot ? e.prot.a : 0);
+    let b;
+    if (!turned) b = resizeBox(it.box0, drag.handle, dx, dy, ev.altKey ? null : snapLines(e), ev.shiftKey);
+    else {   // turned element: resize in its own frame, then put its centre back where that frame says
+      const d = rotPt({ x: dx, y: dy }, { x: 0, y: 0 }, -turned), nb = resizeBox({ x: 0, y: 0, w: it.box0.w, h: it.box0.h }, drag.handle, d.x, d.y, null, ev.shiftKey);
+      const off = rotPt({ x: nb.x + nb.w / 2 - it.box0.w / 2, y: nb.y + nb.h / 2 - it.box0.h / 2 }, { x: 0, y: 0 }, turned), c0 = centreOf(it.box0);
+      b = { x: c0.x + off.x - nb.w / 2, y: c0.y + off.y - nb.h / 2, w: nb.w, h: nb.h };
     }
-  } else {
-    const h = drag.handle; let x1 = b0.x, y1 = b0.y, x2 = b0.x + b0.w, y2 = b0.y + b0.h;
-    if (h.includes("w")) x1 += dx; if (h.includes("e")) x2 += dx; if (h.includes("n")) y1 += dy; if (h.includes("s")) y2 += dy;
-    if (L) {
-      if (h.includes("w")) { const s1 = snap1([x1], L.xs); if (s1) { x1 += s1.d; guides.push({ x: s1.l, kind: s1.kind }); } }
-      if (h.includes("e")) { const s1 = snap1([x2], L.xs); if (s1) { x2 += s1.d; guides.push({ x: s1.l, kind: s1.kind }); } }
-      if (h.includes("n")) { const s1 = snap1([y1], L.ys); if (s1) { y1 += s1.d; guides.push({ y: s1.l, kind: s1.kind }); } }
-      if (h.includes("s")) { const s1 = snap1([y2], L.ys); if (s1) { y2 += s1.d; guides.push({ y: s1.l, kind: s1.kind }); } }
+    b = clampBox(b, limitBoxOf(e));
+    writeOverride(e, { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) });
+  } else if (drag.mode === "scale") {   // the group box scales; every member keeps its place inside it
+    const g0 = drag.frame0, g = resizeBox(g0, drag.handle, dx, dy, ev.altKey ? null : snapLines(prim, skip), ev.shiftKey), sx = g.w / g0.w, sy = g.h / g0.h;
+    for (const it of items) {
+      const b0 = it.box0, c = centreOf(b0), nc = { x: g.x + (c.x - g0.x) * sx, y: g.y + (c.y - g0.y) * sy };
+      const w = it.e.resizable ? b0.w * sx : b0.w, h = it.e.resizable ? b0.h * sy : b0.h;
+      const b = clampBox({ x: nc.x - w / 2, y: nc.y - h / 2, w, h }, limitBoxOf(it.e));
+      writeOverride(it.e, it.e.resizable ? { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) } : { x: Math.round(b.x), y: Math.round(b.y) });
     }
-    b = { x: Math.min(x1, x2 - 10), y: Math.min(y1, y2 - 10), w: Math.max(10, x2 - x1), h: Math.max(10, y2 - y1) };
-    if (ev.shiftKey && h.length === 2) {  // keep aspect ratio on corner handles
-      const ratio = b0.w / b0.h;
-      if (b.w / b.h > ratio) b.w = b.h * ratio; else b.h = b.w / ratio;
-      if (h.includes("w")) b.x = x2 - b.w;
-      if (h.includes("n")) b.y = y2 - b.h;
+  } else if (drag.mode === "rotate") {
+    const c = drag.c, a0 = Math.atan2(drag.start.y - c.y, drag.start.x - c.x), a1 = Math.atan2(p.y - c.y, p.x - c.x);
+    let delta = (a1 - a0) * 180 / Math.PI;
+    const base = items.length === 1 ? items[0].rot0 : 0;
+    let tot = base + delta;
+    if (ev.shiftKey) tot = Math.round(tot / 15) * 15;
+    else if (!ev.altKey) { const n = Math.round(tot / 90) * 90; if (Math.abs(tot - n) < 4) tot = n; }   // straight angles pull
+    delta = tot - base;
+    for (const it of items) {
+      const r = normDeg(it.rot0 + delta);
+      if (items.length === 1) { writeOverride(it.e, { r }); continue; }
+      const nc = rotPt(centreOf(it.box0), c, delta), b = clampBox({ ...it.box0, x: nc.x - it.box0.w / 2, y: nc.y - it.box0.h / 2 }, limitBoxOf(it.e));
+      writeOverride(it.e, { x: Math.round(b.x), y: Math.round(b.y), r });
     }
   }
-  b = clampBox(b, limitBoxOf(e));
-  const patch = drag.handle ? { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) } : { x: Math.round(b.x), y: Math.round(b.y) };
-  writeOverride(e, patch);
   renderStage();
 });
-function endDrag() { if (!drag) return; const moved = drag.moved; drag = null; guides = []; if (moved) { checkpoint(); onChange(false); } else renderStage(); }
+function endDrag() {
+  if (!drag) return;
+  const d = drag; drag = null; guides = [];
+  if (d.mode === "marquee") {
+    if (d.moved && d.rectBox.w > 2 && d.rectBox.h > 2) {   // everything fully inside the box joins the selection
+      const R = d.rectBox, covered = currentScene && currentScene.screen.base && currentScene.screen.base.fullscreen;
+      const pool = [...(currentScene ? currentScene.overlay : []), ...(currentScene && !covered ? currentScene.base : [])];
+      const got = pool.filter(e => e.editable && e.selectable && !e.hidden).filter(e => { const b = worldBox(e); return b.x >= R.x && b.y >= R.y && b.x + b.w <= R.x + R.w && b.y + b.h <= R.y + R.h; }).map(e => e.id);
+      const ids = [...new Set([...(d.add ? [selectedId, ...extraSel] : []), ...got].filter(Boolean))];
+      selectedId = ids[0] || null; extraSel = ids.slice(1);
+    }
+    renderStage(); return;
+  }
+  if (d.moved) { checkpoint(); onChange(false); } else renderStage();
+}
 stage.addEventListener("pointerup", endDrag);
 stage.addEventListener("pointercancel", endDrag);
 document.addEventListener("keydown", ev => {
@@ -2369,15 +2515,16 @@ document.addEventListener("keydown", ev => {
   if (typing || !selectedId) return;
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
   if (!d) {
-    if (ev.key === "Escape") { selectedId = null; renderStage(); }
+    if (ev.key === "Escape") { selectOnly(null); renderStage(); }
     else if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "c" || ev.key === "C")) centreSelected("h");
     else if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "v" || ev.key === "V")) centreSelected("v");
     return;
   }
   ev.preventDefault();
-  const e = findEl(selectedId); if (!e || !e.editable) return;
-  const step = ev.shiftKey ? 10 : 1, b = clampBox({ ...e.box, x: e.box.x + d[0] * step, y: e.box.y + d[1] * step }, limitBoxOf(e));
-  writeOverride(e, { x: Math.round(b.x), y: Math.round(b.y) }); renderStage(); checkpoint(); onChange(false);  // render now so fast repeats build on each other
+  const sel = selection().filter(e => e.editable); if (!sel.length) return;
+  const step = ev.shiftKey ? 10 : 1;
+  for (const e of sel) { const b = clampBox({ ...e.box, x: e.box.x + d[0] * step, y: e.box.y + d[1] * step }, limitBoxOf(e)); writeOverride(e, { x: Math.round(b.x), y: Math.round(b.y) }); }
+  renderStage(); checkpoint(); onChange(false);  // render now so fast repeats build on each other
 });
 
 /* inspector */
@@ -2389,10 +2536,13 @@ function updateInspector() {
   sel.value = selectedId || "";
   const e = selectedId && findEl(selectedId);
   ins.classList.toggle("none", !e);
-  const src = !e ? "" : !e.editable ? "Fixed position (text only)" : e.source === "auto" ? "Automatic position" : e.source === "all" ? "Edited for all screens" : "Edited for this screen only";
+  const multi = isMulti(), n = selection().length;
+  const src = !e ? "" : multi ? `${n} elements selected` : !e.editable ? "Fixed position (text only)" : e.source === "auto" ? "Automatic position" : e.source === "all" ? "Edited for all screens" : "Edited for this screen only";
   $("#insSource").textContent = src;
+  const gb = multi ? unionBox(selection().map(worldBox)) : e && e.box;
   const fields = { insX: "x", insY: "y", insW: "w", insH: "h" };
-  for (const [id, k] of Object.entries(fields)) { const inp = $("#" + id); if (document.activeElement !== inp) inp.value = e ? Math.round(e.box[k]) : ""; inp.disabled = !e || !e.editable || ((k === "w" || k === "h") && !e.resizable); }
+  for (const [id, k] of Object.entries(fields)) { const inp = $("#" + id); if (document.activeElement !== inp) inp.value = gb ? Math.round(gb[k]) : ""; inp.disabled = !e || multi || !e.editable || ((k === "w" || k === "h") && !e.resizable); }
+  const ri = $("#insR"); if (document.activeElement !== ri) ri.value = e ? Math.round((e.rot || 0) * 10) / 10 : ""; ri.disabled = !e || !e.editable;
   $("#insVis").checked = e ? !e.hidden : false;
   $("#insVis").disabled = $("#insReset").disabled = $("#insCentreH").disabled = $("#insCentreV").disabled = !e || !e.editable;
   const F = $("#insFields"), key = e ? e.id + "|" + e.fields.map(f => f.path).join(",") : "";
@@ -2410,13 +2560,14 @@ function setBoxFromInspector() {
   checkpoint(); onChange(false);
 }
 ["insX", "insY", "insW", "insH"].forEach(id => $("#" + id).addEventListener("change", setBoxFromInspector));
-$("#insVis").addEventListener("change", () => { const e = selectedId && findEl(selectedId); if (!e || !e.editable) return; writeOverride(e, { visible: $("#insVis").checked }); checkpoint(); onChange(false); });
-$("#insEl").addEventListener("change", () => { selectedId = $("#insEl").value || null; syncScope(selectedId && findEl(selectedId)); renderStage(); });
+$("#insVis").addEventListener("change", () => { const sel = selection().filter(e => e.editable); if (!sel.length) return; sel.forEach(e => writeOverride(e, { visible: $("#insVis").checked })); checkpoint(); onChange(false); });
+$("#insR").addEventListener("change", () => { const v = parseFloat($("#insR").value); if (isNaN(v)) return; const sel = selection().filter(e => e.editable); if (!sel.length) return; sel.forEach(e => writeOverride(e, { r: normDeg(v) })); checkpoint(); onChange(false); });
+$("#insEl").addEventListener("change", () => { selectOnly($("#insEl").value || null); syncScope(selectedId && findEl(selectedId)); renderStage(); });
 /* show the layer an edited element comes from; an unedited element keeps the current choice */
 function syncScope(e) { if (e && e.source !== "auto") document.querySelector(`input[name=scope][value=${e.source === "screen" ? "screen" : "all"}]`).checked = true; }
 $("#insCentreH").addEventListener("click", () => centreSelected("h"));
 $("#insCentreV").addEventListener("click", () => centreSelected("v"));
-$("#insReset").addEventListener("click", () => { const e = selectedId && findEl(selectedId); if (!e || !e.editable) return; resetElement(e); checkpoint(); onChange(false); });
+$("#insReset").addEventListener("click", () => { const sel = selection().filter(e => e.editable); if (!sel.length) return; sel.forEach(resetElement); checkpoint(); onChange(false); });
 $("#insResetAll").addEventListener("click", () => { if (!confirmResetAll()) return; setOV({ all: {}, screens: {} }); checkpoint(); onChange(false); });
 function confirmResetAll() { const b = $("#insResetAll"); if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "Reset all edits"; return true; } b.dataset.armed = "1"; b.textContent = "Click again to reset all"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Reset all edits"; }, 3000); return false; }
 $("#btnUndo").addEventListener("click", undo);
@@ -2441,6 +2592,6 @@ function sceneBoxes(key) {
   const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent, fields: (e.fields || []).map(f => ({ label: f.label, path: f.path })) });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
-window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectedId = id; renderStage(); }, show: id => { currentScreen = id; selectedId = null; refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors], projects: { list: () => projects.list.map(p => ({ id: p.id, name: p.name })), get current() { return projects.current; }, open: openProject } };
+window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectOnly(id); renderStage(); }, selectMany: ids => { selectedId = ids[0] || null; extraSel = ids.slice(1); renderStage(); }, get selection() { return selection().map(e => e.id); }, rotation: id => { const e = findEl(id); return e ? e.rot || 0 : null; }, show: id => { currentScreen = id; selectOnly(null); refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors], projects: { list: () => projects.list.map(p => ({ id: p.id, name: p.name })), get current() { return projects.current; }, open: openProject } };
 restoreAutosave(); buildForm(); refresh(); checkpoint();
 </script>

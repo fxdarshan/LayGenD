@@ -292,6 +292,18 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | Free games only | Base game shows no bar | edge-check |
 | Bad values in an import | Show on back to both, negative tumbles to 0, empty label to TUMBLE WIN | edge-check |
 
+## 25. Multi-select and rotation (architecture 31)
+
+| Case | Handling | Check |
+|---|---|---|
+| A popup and one of its parts both selected | The part follows its popup and is left out of the group | code |
+| Fixed (text only) element Ctrl + clicked | Not added | code |
+| Group scaled with elements that cannot resize | They keep their size and move with the group | code |
+| Turned element near an edge | Safe-area check uses the turned corners; Problems shows it | code |
+| Frame at the top edge | Rotate knob drawn below the frame | editor-check |
+| Group edit with This screen only | Every element saved on this screen | editor-check |
+| Undo after a group move | One step brings the whole group back | editor-check |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

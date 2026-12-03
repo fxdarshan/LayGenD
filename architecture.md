@@ -831,3 +831,14 @@ Darshan: "Tumble meter over the reel frame if I want to show the number of tumbl
 - One bar sitting on top of the reel frame: label, "N TUMBLES", the multiplier in a small pill, and the win amount. Grey wireframe, editable and resizable like any element.
 - The grid moves down to make room (a top-centre logo keeps the grid area from y 130, as with chests). Checked with every grid, logo position, jackpots, banners, holders, tube and game type in both orientations.
 - Config `tumbleMeter { enabled, showOn, label, tumbles, multiplier, winX }`.
+
+## 31. Select several elements; move, scale, rotate (Darshan, 2026-12-03)
+
+Darshan: "selecting multiple elements at once by either pressing control key on keyboard + clicking on elements or drag mouse to select. I should be able to move/scale/rotate after selection."
+
+- **Select:** click selects one. Ctrl / Cmd / Shift + click adds or removes an element. Dragging on an empty part of the preview draws a box; everything fully inside it is selected (with Ctrl / Cmd / Shift it adds to the selection). Escape clears. Ctrl + click on a Mac does not open the browser menu.
+- **Move:** dragging any selected element moves the whole group; the group box snaps like a single element (Alt: free). Arrow keys nudge the group. Centre ↔ / ↕ centre the group as one block.
+- **Scale:** the group gets one frame with 8 handles; dragging a handle scales every element and the gaps between them (Shift on a corner keeps the shape, Alt: no snapping). Elements that cannot be resized keep their size and move.
+- **Rotate (new, also for one element):** a round knob above the frame (below it when the frame touches the top). One element turns about its own centre; a group turns about the group centre, each element turning with it. Straight angles (0, 90, 180, 270) pull within 4°; Shift: 15° steps; Alt: free. The inspector has an R° box. A turned element's resize handles work in its own turned frame. Parts of a turned popup turn with it. Rotation is saved in the edit (`r`, degrees), drawn in exports, cleared by the ↺ reset button and Reset element, and the safe-area check uses the turned corners.
+- **Edits:** a group change is one undo step, saved in All screens or This screen only like a single edit. Visible and Reset element apply to every selected element.
+- Inspector: "N elements selected"; X / Y / W / H show the group box (read-only for a group).

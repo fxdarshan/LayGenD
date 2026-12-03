@@ -266,6 +266,61 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   check(!Object.keys((await overrides()).all).length, 'reset button removes the saved edit');
   check(await page.evaluate(() => LayGenD.editor.undoDepth()) > 0, 'reset can be undone');
 
+  // 19. several elements at once: Ctrl + click, drag box, move, scale, rotate (Darshan, 2026-12-03)
+  await load({}); await show('01_base'); await scope('all');
+  const k = 2500 / (await page.locator('#stage').boundingBox()).width;
+  const b0 = await box('01_base', 'left.buy.0'), t0 = await box('01_base', 'left.bet.0');
+  let c = await client(b0.x + b0.w / 2, b0.y + b0.h / 2); await page.mouse.click(c.x, c.y); await settle();
+  c = await client(t0.x + t0.w / 2, t0.y + t0.h / 2);
+  await page.keyboard.down('Control'); await page.mouse.click(c.x, c.y); await page.keyboard.up('Control'); await settle();
+  check(JSON.stringify(await page.evaluate(() => LayGenD.editor.selection)) === JSON.stringify(['left.buy.0', 'left.bet.0']), 'Ctrl + click adds a second element');
+  const u0 = await page.evaluate(() => LayGenD.editor.undoDepth());
+  await dragBy('01_base', 'left.buy.0', 70, 40);
+  const b1 = await box('01_base', 'left.buy.0'), t1 = await box('01_base', 'left.bet.0');
+  check(Math.abs(b1.x - b0.x - 70) <= 2 && Math.abs(t1.x - t0.x - 70) <= 2 && Math.abs(t1.y - t0.y - 40) <= 2, 'dragging one moves the whole selection ' + JSON.stringify([b0, b1, t0, t1]));
+  check(await page.evaluate(() => LayGenD.editor.undoDepth()) === u0 + 1, 'a group move is one undo step');
+  await page.click('#btnUndo'); await settle();
+  check((await box('01_base', 'left.bet.0')).x === t0.x && (await box('01_base', 'left.buy.0')).x === b0.x, 'undo puts the whole group back');
+  // Ctrl + click again removes it
+  await page.keyboard.down('Control'); await page.mouse.click(c.x, c.y); await page.keyboard.up('Control'); await settle();
+  check(JSON.stringify(await page.evaluate(() => LayGenD.editor.selection)) === JSON.stringify(['left.buy.0']), 'Ctrl + click on a selected element removes it');
+  // drag a box on empty canvas around the side buttons
+  const m1 = await client(8, 110), m2 = await client(352, 870);
+  await page.mouse.move(m1.x, m1.y); await page.mouse.down(); for (let i = 1; i <= 5; i++) await page.mouse.move(m1.x + (m2.x - m1.x) * i / 5, m1.y + (m2.y - m1.y) * i / 5); await page.mouse.up(); await settle();
+  const got = await page.evaluate(() => LayGenD.editor.selection);
+  check(['left.buy.0', 'left.buy.1', 'left.bet.0'].every(i => got.includes(i)) && got.length === 3, 'drag box selects everything inside it: ' + got);
+  // scale the group from its bottom-right handle
+  const gb = await page.evaluate(() => { const s = LayGenD.editor.selection, b = LayGenD.sceneBoxes('01_base').base.filter(e => s.includes(e.id)); const x = Math.min(...b.map(e => e.x)), y = Math.min(...b.map(e => e.y)); return { x, y, w: Math.max(...b.map(e => e.x + e.w)) - x, h: Math.max(...b.map(e => e.y + e.h)) - y }; });
+  const h1 = await client(gb.x + gb.w, gb.y + gb.h), h2 = await client(gb.x + gb.w * 0.8, gb.y + gb.h * 0.8);
+  await page.keyboard.down('Alt'); await page.mouse.move(h1.x, h1.y); await page.mouse.down(); for (let i = 1; i <= 5; i++) await page.mouse.move(h1.x + (h2.x - h1.x) * i / 5, h1.y + (h2.y - h1.y) * i / 5); await page.mouse.up(); await page.keyboard.up('Alt'); await settle();
+  const bs = await box('01_base', 'left.buy.0'), ts = await box('01_base', 'left.bet.0');
+  check(Math.abs(bs.w - b0.w * 0.8) <= 3 && Math.abs(ts.y - (gb.y + (t0.y - gb.y) * 0.8)) <= 3, 'group handle scales every element and their spacing ' + JSON.stringify([b0, bs]));
+  // rotate the group with the knob
+  const kn = await client(gb.x + gb.w * 0.4, gb.y - 34 * k), cen = { x: gb.x + gb.w * 0.4, y: gb.y + gb.h * 0.4 };
+  const kn2 = await client(cen.x + (gb.y - 34 * k - cen.y) * -1, cen.y);   // a quarter turn clockwise
+  await page.keyboard.down('Shift'); await page.mouse.move(kn.x, kn.y); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(kn.x + (kn2.x - kn.x) * i / 8, kn.y + (kn2.y - kn.y) * i / 8); await page.mouse.up(); await page.keyboard.up('Shift'); await settle();
+  const rots = await page.evaluate(() => LayGenD.editor.selection.map(i => LayGenD.editor.rotation(i)));
+  check(rots.length === 3 && rots.every(r => r === rots[0] && Math.abs(r) >= 15 && r % 15 === 0), 'rotate knob turns the whole group (Shift: 15° steps) ' + rots);
+  check(Object.values((await overrides()).all).some(o => typeof o.r === 'number'), 'rotation is saved with the edits');
+  // single element: R° box, reset clears the rotation, export shows it
+  await page.evaluate(() => LayGenD.editor.select('mascot')); await settle();
+  const img0 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2500; c.height = 999; LayGenD.render(c, LayGenD.screens()[0], false); return c.toDataURL(); });
+  await page.fill('#insR', '30'); await page.dispatchEvent('#insR', 'change'); await settle();
+  check(await page.evaluate(() => LayGenD.editor.rotation('mascot')) === 30, 'R° sets the rotation of the selected element');
+  const img1 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2500; c.height = 999; LayGenD.render(c, LayGenD.screens()[0], false); return c.toDataURL(); });
+  check(img0 !== img1, 'a rotated element is drawn rotated in the export');
+  await page.click('#insReset'); await settle();
+  check(await page.evaluate(() => LayGenD.editor.rotation('mascot')) === 0, 'Reset element clears the rotation');
+  // this screen only: a group move stays on this screen
+  await load({}); await show('01_base'); await page.evaluate(() => window.scrollTo(0, 0)); await page.evaluate(() => document.querySelector('input[name=scope][value=screen]').click());
+  await page.evaluate(() => LayGenD.editor.selectMany(['left.buy.0', 'left.bet.0'])); await settle();
+  await dragBy('01_base', 'left.bet.0', 0, 30);
+  const ov = await overrides();
+  check(ov.screens['01_base'] && ov.screens['01_base']['left.buy.0'] && ov.screens['01_base']['left.bet.0'] && !Object.keys(ov.all).length, 'group move with This screen only saves on this screen');
+  await page.evaluate(() => document.querySelector('input[name=scope][value=all]').click());
+  await page.keyboard.press('Escape'); await settle();
+  check((await page.evaluate(() => LayGenD.editor.selection)).length === 0, 'Escape clears the selection');
+
   check(errs.length === 0, 'page errors: ' + errs);
   await browser.close();
   console.log(`\n${passes} passed, ${failures} failed`);

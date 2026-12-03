@@ -359,6 +359,15 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Tumble meter section, bar over the frame, base / free games / both | Done |
 | Checks in `tests/edge-check.js`; all three suites pass | Done |
 
+## Phase 23: Multi-select, group scale, rotation (Done, 2026-12-03)
+
+| Task | Status |
+|---|---|
+| Ctrl / Cmd / Shift + click and drag box selection | Done |
+| Group move (snapping), group scale, rotate knob, R° field | Done |
+| Undo, scope, reset, visibility, exports with rotation | Done |
+| Checks in `tests/editor-check.js` (section 19); all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map
