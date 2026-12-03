@@ -13,7 +13,7 @@ To update the team link after changing `index.html`: run `python3 tools/build-ar
 - Top bar: Problems badge, Shortcuts (?), Undo / Redo, Reshuffle, "Download screen" and "Download screens…" (pick screens, format and options; saved as one ZIP).
 - Right: the screen list (an icon and bold name per screen), the Landscape / Portrait switch, live preview with zoom and safe area overlay, the Edit panel and the Problems panel. The setup autosaves in your own browser.
 - Templates: only grid sizes 3x3, 4x4, 5x3, 5x5, 6x6 (Darshan, 2026-12-02). Everything else is set in the form sections (Grid has more sizes, Game type, Screen styles, Optional elements).
-- Clicking a screen at the top opens and highlights its section in the left panel (on the right free game, bet group or big win tier).
+- Clicking a screen at the top opens and highlights its section in the left panel (on the right free game, bet group or big win tier). Opening a section does the reverse: its screens are outlined in the strip and the first one is shown.
 - Logo text: Logo and mascot > Logo text (game name).
 - Choose your feature (own section): after the trigger the player picks a feature from 2 to 6 cards; Add / Remove cards and edit each card's title, value line and description.
 - Multiplier holders (own section, "Show on all screens"): a row of heads, cannons, boxes or plain plaques under the grid holding multipliers (2 to 8, values editable), like Hell Butcher.

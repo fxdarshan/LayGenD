@@ -809,3 +809,9 @@ Darshan: "tell me how to edit it? add a category for this to edit. give me optio
 Darshan: "when I click on any thumbnail, then it's editor (in left) should automatically gets selected, highlighted and open".
 
 Clicking a screen in the top strip opens its form section, scrolls to it and flashes it blue; the open section keeps a blue border. Map: base game > Grid; Confirm Buy, Buy popup, Re-buy, intro, free game, retrigger, feature card, outro > Free games and buy feature, with that free game picked; Choose your feature > its section; bet popup > Bet groups with that group picked; big win > Big wins with that tier picked; splash, loading, feature active > Screen styles.
+
+## 28. Section click shows its screens (Darshan, 2026-12-03)
+
+Darshan: "there should be a reverse interactivity as well. like when I click on any editable category, it should take me to top thumbnails as well."
+
+Opening a section by hand (or picking another free game, bet group or tier in it) outlines its screens in the strip in blue, flashes them and scrolls the strip to them. If the screen shown is not one of them, the first one opens. Map: Grid, Logo and mascot, Optional elements, Bottom ribbon, Multiplier holders > base game; Free games and buy feature > the picked free game's Confirm Buy, feature card, intro, free game, retrigger, outro, plus Buy popup and Re-buy; Choose your feature > its screen; Bet groups > the picked group's popup; Big wins > the picked tier; Game type > the picked free game's screen; Screen styles > loading, splash, every big win, intro, free game, outro and feature active screen. Export and Config JSON have no screen, so the preview stays as it is. Sections opened by a screen click (s27) do not jump back.

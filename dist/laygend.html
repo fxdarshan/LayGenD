@@ -56,6 +56,8 @@
   #tabs .thumb .ty { font-size:14px; font-weight:800; letter-spacing:.01em; color:var(--text); text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #tabs .thumb .ty b { color:var(--accent); margin-right:5px; }
   #tabs .thumb .nm { font-size:12px; font-weight:600; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:15px; }
+  #tabs .thumb.rel { border-color:var(--blue); }
+  #tabs .thumb.flash { animation: secFlash 1.6s ease-out; }
   #form details.sec.flash { animation: secFlash 1.6s ease-out; }
   #form details.sec[open] { border-color:var(--blue); background:rgba(76,110,245,.06); }
   @keyframes secFlash { 0% { box-shadow:0 0 0 3px var(--blue); background:rgba(76,110,245,.25); } 100% { box-shadow:0 0 0 0 transparent; } }
@@ -1543,6 +1545,8 @@ const formPick = { fg: 0, bg: 0, opt: 0, tier: 0, choice: 0 };   // which free g
 function fs(title, children, hint) {
   const f = document.createElement("details"); f.className = "sec"; f.open = openSection === title;
   const sm = document.createElement("summary"); sm.textContent = title; f.appendChild(sm);
+  // reverse link (Darshan, 2026-12-03): opening a section by hand shows its screen(s) in the strip at the top
+  sm.addEventListener("click", () => setTimeout(() => { if (f.open) showScreensFor(title); }, 0));
   const body = document.createElement("div"); body.className = "body"; f.appendChild(body);
   if (hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = hint; body.appendChild(h); }
   children.forEach(c => c && body.appendChild(c));
@@ -1558,7 +1562,7 @@ function picker(label, key, names, onAdd, onRemove) {
   formPick[key] = Math.max(0, Math.min(formPick[key], names.length - 1));
   const sel = document.createElement("select"); sel.setAttribute("aria-label", label);
   names.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = `${i + 1}. ${n}`; sel.appendChild(o); });
-  sel.value = formPick[key]; sel.onchange = () => { formPick[key] = +sel.value; buildForm(); };
+  sel.value = formPick[key]; sel.onchange = () => { formPick[key] = +sel.value; buildForm(); if (openSection) showScreensFor(openSection); };
   const sp = document.createElement("span"); sp.textContent = label; sp.style.color = "var(--muted)";
   if (names.length) row.append(sp, sel);
   if (onAdd) row.append(btn("Add", () => { onAdd(); formPick[key] = names.length; onChange(true); }));
@@ -1834,7 +1838,35 @@ function editorFor(s) {
   if (/^(splash|loading|feature-active)/.test(f)) return { section: "Screen styles" };
   return { section: "Grid" };   // base game
 }
+/* Section -> the screens it edits (reverse of editorFor). The first is shown unless the current screen is one of them. */
+function screensFor(section) {
+  const list = screens(), has = (f, name) => f.endsWith("_" + slug(name)), by = re => list.filter(s => re.test(s.file));
+  const fg = cfg.freeGames[formPick.fg], bg = cfg.betGroups[formPick.bg], tier = cfg.bigWins[formPick.tier];
+  switch (section) {
+    case "Grid": case "Logo and mascot": case "Optional elements": case "Bottom ribbon": case "Multiplier holders (throwers, cannons, boxes)": return by(/^base$/);
+    case "Free games and buy feature": {
+      const own = fg ? list.filter(s => /^(confirm-buy|feature-card|freegame-intro|freegame|retrigger|freegame-outro)_/.test(s.file) && has(s.file, fg.name)) : [];
+      return [...own, ...by(/^(buy-feature-popup|rebuy)$/)];
+    }
+    case "Choose your feature": return by(/^feature-choice$/);
+    case "Bet groups": return bg ? list.filter(s => s.file.startsWith("bet-popup_") && has(s.file, bg.name)) : [];
+    case "Big wins": return tier ? list.filter(s => s.file.startsWith("bigwin_") && has(s.file, tier.name)) : [];
+    case "Game type": return fg ? list.filter(s => /^freegame_/.test(s.file) && has(s.file, fg.name)) : by(/^freegame_/).slice(0, 1);
+    case "Screen styles": return by(/^(loading|splash|bigwin_.*|freegame-intro_.*|freegame_.*|freegame-outro_.*|feature-active)$/);
+    default: return [];   // Export, Config JSON: no screen of their own
+  }
+}
+function showScreensFor(section) {
+  const rel = screensFor(section), tabs = $("#tabs");
+  tabs.querySelectorAll(".thumb.rel").forEach(b => b.classList.remove("rel", "flash"));
+  if (!rel.length) return;
+  if (!rel.some(s => s.id === currentScreen)) { currentScreen = rel[0].id; selectedId = null; refresh(); }
+  rel.forEach(s => { const b = tabs.querySelector(`.thumb[data-id="${s.id}"]`); if (b) { b.classList.add("rel"); void b.offsetWidth; b.classList.add("flash"); } });
+  const act = tabs.querySelector(`.thumb[data-id="${currentScreen}"]`);
+  if (act) try { act.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) { act.scrollIntoView(); }
+}
 function openEditorFor(s) {
+  document.querySelectorAll("#tabs .thumb.rel").forEach(b => b.classList.remove("rel", "flash"));
   const t = editorFor(s); if (!t) return;
   openSection = t.section; if (t.pick) Object.assign(formPick, t.pick);
   buildForm();

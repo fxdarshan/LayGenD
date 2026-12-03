@@ -345,6 +345,13 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Screen to section map, picks the right item, scroll and flash | Done |
 | Checks in `tests/edge-check.js`; all three suites pass | Done |
 
+## Phase 21: Section click shows its screens (Done, 2026-12-03)
+
+| Task | Status |
+|---|---|
+| Section to screens map, outline and scroll the strip, show the first | Done |
+| Checks in `tests/edge-check.js`; all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

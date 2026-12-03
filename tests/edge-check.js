@@ -421,6 +421,23 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   oe = await openAfter('01_base'); check(oe.s === 'Grid', 'base game opens Grid ' + JSON.stringify(oe));
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // reverse: opening a section by hand goes to its screen(s) in the strip (Darshan, 2026-12-03)
+  await page.evaluate(() => LayGenD.loadConfig({ startScreens: { loading: true } })); await page.waitForTimeout(300);
+  await page.click('#tabs .thumb[data-id="01_base"]'); await page.waitForTimeout(200);
+  const viaSection = async name => { await page.locator('#form details.sec > summary', { hasText: name }).first().click(); await page.waitForTimeout(250);
+    return page.evaluate(() => ({ cur: document.querySelector('#tabs .thumb.active').dataset.id, rel: [...document.querySelectorAll('#tabs .thumb.rel')].map(b => b.dataset.id) })); };
+  let rv = await viaSection('Big wins');
+  check(rv.rel.length === 1 && rv.cur === rv.rel[0] && rv.cur.startsWith('09_bigwin'), 'opening Big wins shows its big win screen ' + JSON.stringify(rv));
+  rv = await viaSection('Screen styles');
+  check(rv.rel.includes(rv.cur) && rv.rel.includes('00_loading') && rv.rel.some(k => k.startsWith('09_bigwin')) && rv.rel.some(k => k.startsWith('04_freegame-intro')), 'opening Screen styles highlights every styled screen ' + JSON.stringify(rv));
+  rv = await viaSection('Free games and buy feature');
+  check(rv.cur.startsWith('03_confirm-buy') && rv.rel.includes(rv.cur) && rv.rel.some(k => k.startsWith('05_freegame_')), 'opening Free games goes to the picked free game screens ' + JSON.stringify(rv));
+  await page.selectOption('#form details.sec[open] .pick select', '0'); await page.waitForTimeout(250);
+  rv = await page.evaluate(() => document.querySelector('#tabs .thumb.active').dataset.id);
+  check(rv === '03_confirm-buy_free-spins', 'picking another free game moves to its screen: ' + rv);
+  rv = await viaSection('Export'); check(rv.cur === '03_confirm-buy_free-spins' && !rv.rel.length, 'Export has no screen: the preview stays ' + JSON.stringify(rv));
+  await page.evaluate(() => LayGenD.loadConfig({}));
+
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
