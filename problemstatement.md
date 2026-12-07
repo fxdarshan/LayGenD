@@ -193,7 +193,7 @@ The user fills a form; the form reads and writes this JSON. All fields except `g
   "credit": 100000.00,
   "baseBet": 2.00,
   "grid": { "type": "5x3 | 5x4 | 6x5 | 7col-variable | custom", "cols": 6, "rows": 5, "rowsPerReel": [3, 5, 7, 6, 4, 5, 2] },
-  "symbols": { "high": 4, "low": 6, "lowStyle": "abstract | cardRanks", "specials": ["WILD", "SCATTER", "BONUS"] },
+  "symbols": { "high": ["H1", "H2", "H3", "H4"], "low": ["L1", "L2", "L3", "L4", "L5", "L6"], "specials": [{ "name": "WILD", "on": true }, { "name": "SCATTER", "on": true }, { "name": "BONUS", "on": true }] },
   "logo": { "position": "top-center | top-left | top-right | right-side", "bannerAboveGrid": false },
   "mascot": { "enabled": true },
   "freeGames": [

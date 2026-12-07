@@ -100,7 +100,7 @@ Same shape as problemstatement.md section 9, with these changes from the decisio
   "credit": 100000.00,
   "baseBet": 2.00,
   "grid": { "type": "6x5", "cols": 6, "rows": 5, "rowsPerReel": [3, 5, 7, 6, 4, 5, 2], "rowsFromSeed": false },
-  "symbols": { "high": 4, "low": 6, "lowStyle": "abstract", "specials": ["WILD", "SCATTER", "BONUS"] },
+  "symbols": { "high": ["H1", "H2", "H3", "H4"], "low": ["L1", "L2", "L3", "L4", "L5", "L6"], "specials": [{ "name": "WILD", "on": true }, ...] },   // section 32
   "logo": { "position": "top-center", "bannerAboveGrid": false },
   "mascot": { "enabled": true },
   "freeGames": [
@@ -843,22 +843,17 @@ Darshan: "selecting multiple elements at once by either pressing control key on 
 - **Edits:** a group change is one undo step, saved in All screens or This screen only like a single edit. Visible and Reset element apply to every selected element.
 - Inspector: "N elements selected"; X / Y / W / H show the group box (read-only for a group).
 
-## 32. Symbols category (Darshan, 2026-12-07) — plan, waiting for OK
+## 32. Symbols category (Darshan, 2026-12-07) — built 2026-12-07
 
-Darshan: "create a category to add symbols and name them".
+Darshan: "create a category to add symbols and name them". Answers: "1. random 2. yes 3. yes, multiple special symbols which I can turn off if not needed".
 
-**Today:** Grid has "High symbols" (count), "Low symbols" (count), "Low style" (H1..H8 / L1..L8 or A K Q J 10 9) and "Specials" (one comma list). Names cannot be set one by one.
-
-**Proposal: a new left panel section "Symbols"** (moved out of Grid):
-- Three groups, each a list you can Add to, Remove from and rename one by one: **High symbols**, **Low symbols**, **Special symbols**.
-- Each symbol has a **Name** (what is printed on the cell, e.g. "SKULL", "CROWN", "A") and a **Type**. The type decides the cell shade only: high = light grey, low = dark grey, special = white border. Everything stays grey wireframe.
-- **Defaults:** High H1, H2, H3, H4; Low A, K, Q, J, 10, 9 (or L1..L6); Special WILD, SCATTER, BONUS. Same mockups as today until a name is changed.
-- **Limits:** up to 8 high, 8 low, 6 special; at least 1 symbol in total. Long names shrink to fit the cell (two lines if needed).
-- **Quick fill:** one button "Card ranks" fills the low list with A K Q J 10 9 8 7; "Numbered" goes back to L1, L2 ...
-- **Where names appear:** every grid cell on every screen (base, free games, Multihold and Split-grid grids, both orientations). Reshuffle still mixes them; high and low symbols show up more often than specials, as now.
-- Old saved projects and imports keep working: their counts turn into the matching default names.
-
-**Questions for Darshan:**
-1. Should a symbol also be pinned to a fixed cell (for example, 3 SCATTERs always visible on the base game to show a trigger), or is random placement enough?
-2. Should the Win summary rows (left panel) pick a symbol name from this list instead of showing a plain icon?
-3. Any other symbol types needed (e.g. MULTIPLIER, COIN / MONEY, MYSTERY) beyond high / low / special?
+**Built:** a left panel section **Symbols** (moved out of Grid).
+- Three lists, each with Add, a name box per symbol and × to remove: **High symbols** (up to 8), **Low symbols** (up to 8), **Special symbols** (up to 10).
+- Each special symbol has a tick box. Unticked specials stay in the list but never land on the grid. Defaults: WILD, SCATTER, BONUS on; MULTIPLIER, COIN, MYSTERY off. Add suggests the next unused idea (COLLECT, STICKY WILD, EXPANDING WILD, BOMB), and any name can be typed.
+- Quick buttons: **Card ranks** names the low list A K Q J 10 9 8 7 (same count); **Numbered** goes back to H1.. and L1...
+- Names up to 16 characters; blank names are dropped; duplicates in one list get " 2", " 3". Long names shrink to fit the cell.
+- Placement stays random (answer 1), weighted as before: low 3, high 2, special 0.45. ⟳ Reshuffle gives a new layout.
+- Shade by type only, all grey: high light grey, low dark grey, special with a dashed white border.
+- **Win summary** (answer 2): each row is count, amount and a symbol picked from the list, edited as rows in Optional elements (up to 3). A row whose symbol was removed falls back to the high/low symbol in its position. Renaming a symbol updates the rows that use it. The tiny summary icon may shrink long names without a warning.
+- Config: `symbols: { high: ["H1", ...], low: ["L1", ...], specials: [{ name, on }] }`, `winSummary.rows: [{ count, amount, symbol }]`. Old configs (`high`/`low` counts, `lowStyle`, `specials` as strings) are converted on load by `normaliseSymbols`.
+- Opening the section shows the base game.

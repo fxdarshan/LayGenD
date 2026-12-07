@@ -304,6 +304,18 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | Group edit with This screen only | Every element saved on this screen | editor-check |
 | Undo after a group move | One step brings the whole group back | editor-check |
 
+## 26. Symbols (architecture 32)
+
+| Case | Handling | Check |
+|---|---|---|
+| Old config with counts, `lowStyle`, specials as strings | Converted to names (cardRanks gives A K Q J...) | edge-check |
+| More than 8 high / 8 low / 10 special | Extra cut, with a note in Problems | edge-check |
+| Blank or duplicate names | Blank dropped; duplicate gets " 2" | edge-check |
+| Special switched off | Never placed on the grid | edge-check |
+| Every list empty | Grid shows "?" cells; nothing breaks | edge-check |
+| Win summary row names a removed symbol | Falls back to the high/low symbol in its position | edge-check |
+| Very long name in the tiny summary icon | Shrinks without a warning | code |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |

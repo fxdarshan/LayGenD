@@ -485,6 +485,38 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
   ss = await stSt(); check(ss.open === 'Game type', 'Game type stays open after a change ' + JSON.stringify(ss));
   await page.evaluate(() => LayGenD.loadConfig({}));
 
+  // Symbols (edge-cases 26): migration, limits, off specials, names on the grid and in the win summary
+  {
+    let q = await v({ symbols: { high: 3, low: 4, lowStyle: 'cardRanks', specials: ['WILD', 'SCATTER'] } });
+    check(JSON.stringify(q.cfg.symbols) === JSON.stringify({ high: ['H1', 'H2', 'H3'], low: ['A', 'K', 'Q', 'J'], specials: [{ name: 'WILD', on: true }, { name: 'SCATTER', on: true }] }), 'old symbol counts become names ' + JSON.stringify(q.cfg.symbols));
+    q = await v({ symbols: { high: Array.from({ length: 10 }, (_, i) => 'Hero' + i), low: ['A', 'A', '  ', 'K'], specials: Array.from({ length: 12 }, (_, i) => ({ name: 'S' + i, on: i % 2 === 0 })) } });
+    check(q.cfg.symbols.high.length === 8 && q.w.some(w => /first 8 high symbols are used; 2 more/.test(w)), 'more than 8 high symbols cut with a warning');
+    check(JSON.stringify(q.cfg.symbols.low) === JSON.stringify(['A', 'A 2', 'K']), 'blank low names dropped, duplicates renamed ' + JSON.stringify(q.cfg.symbols.low));
+    check(q.cfg.symbols.specials.length === 10 && q.w.some(w => /first 10 special symbols/.test(w)), 'more than 10 specials cut with a warning');
+    const set = await page.evaluate(() => { LayGenD.loadConfig({ symbols: { high: ['Dragon'], low: ['A'], specials: [{ name: 'WILD', on: true }, { name: 'COIN', on: false }] } }); return { labels: LayGenD.symbolSet().map(s => s.label), drawn: [...new Set(LayGenD.pickSymbols(400, 3).map(s => s.label))].sort() }; });
+    check(JSON.stringify(set.labels) === JSON.stringify(['Dragon', 'A', 'WILD']), 'switched-off special left out of the symbol set ' + JSON.stringify(set.labels));
+    check(JSON.stringify(set.drawn) === JSON.stringify(['A', 'Dragon', 'WILD']), 'random grid uses the named symbols only ' + JSON.stringify(set.drawn));
+    q = await v({ symbols: { high: [], low: [], specials: [] }, winSummary: { enabled: true } });
+    check(!q.e.length && q.files.length > 3, 'no symbols at all still renders');
+    q = await v({ symbols: { high: ['Dragon', 'Tiger'], low: ['A'] }, winSummary: { enabled: true, rows: [{ count: 9, amount: 3, symbol: 'Tiger' }, { count: 8, amount: 1, symbol: 'Gone' }, { count: 7, amount: 1 }] } });
+    check(q.cfg.winSummary.rows.map(r => r.symbol).join() === 'Tiger,Tiger,A', 'summary rows keep a known symbol and fall back for unknown ones ' + JSON.stringify(q.cfg.winSummary.rows));
+    // form: Symbols section with add, rename, remove, toggle
+    await page.evaluate(() => LayGenD.loadConfig({}));
+    await page.evaluate(() => [...document.querySelectorAll('#form details.sec > summary')].find(s => s.textContent === 'Symbols').click()); await page.waitForTimeout(200);
+    const fo = await page.evaluate(() => { const d = document.querySelector('#form details.sec[open]'); return { t: d.querySelector('summary').textContent, rows: d.querySelectorAll('.symrow').length, grid: !![...document.querySelectorAll('#form details.sec')].find(x => x.querySelector('summary').textContent === 'Grid').textContent.match(/High symbols/) }; });
+    check(fo.t === 'Symbols' && fo.rows === 16 && !fo.grid, 'Symbols section lists 4 high, 6 low and 6 specials, Grid no longer has symbol fields ' + JSON.stringify(fo));
+    const nameIn = page.locator('#form .symrow[data-sym="high.0"] input[type=text]');
+    await nameIn.fill('Dragon'); await nameIn.press('Tab'); await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('#form .symrow[data-sym="specials.0"] input[type=checkbox]').click()); await page.waitForTimeout(200);
+    const after = await page.evaluate(() => ({ h: LayGenD.config.symbols.high[0], wild: LayGenD.config.symbols.specials[0].on, open: document.querySelector('#form details.sec[open] summary').textContent, labels: LayGenD.symbolSet().map(s => s.label) }));
+    check(after.h === 'Dragon' && after.wild === false && !after.labels.includes('WILD') && after.labels.includes('Dragon') && after.open === 'Symbols', 'rename and switch off from the form, section stays open ' + JSON.stringify(after));
+    await page.evaluate(() => document.querySelector('#form .symrow[data-sym="low.5"] .x').click()); await page.waitForTimeout(200);
+    check(await page.evaluate(() => LayGenD.config.symbols.low.length === 5), 'remove a low symbol');
+    await page.evaluate(() => [...document.querySelectorAll('#form button')].find(b => /^Card ranks/.test(b.textContent)).click()); await page.waitForTimeout(200);
+    check(await page.evaluate(() => LayGenD.config.symbols.low.join() === 'A,K,Q,J,10'), 'Card ranks button names the low symbols');
+    await page.evaluate(() => LayGenD.loadConfig({}));
+  }
+
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });

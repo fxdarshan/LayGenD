@@ -37,6 +37,11 @@
   details.sec > .body { padding:0 10px 10px; }
   .pick { display:flex; gap:6px; align-items:center; margin:6px 0; }
   .pick select { flex:1; }
+  .symrow { display:flex; gap:6px; align-items:center; margin:4px 0; }
+  .symrow input[type=text], .symrow select { flex:1; min-width:0; }
+  .symrow input[type=number] { flex:0 0 70px; }
+  .symrow .x { padding:3px 8px; }
+  .symhead { color:var(--text); font-weight:600; margin:10px 0 2px; display:flex; justify-content:space-between; align-items:center; }
   label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:5px 0; color:var(--muted); }
   label > span { flex:0 0 42%; }
   input, select, textarea { background:#11131a; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:4px 6px; font:inherit; width:100%; }
@@ -289,7 +294,9 @@ const DEFAULT_CONFIG = {
   credit: 100000.00,
   baseBet: 2.00,
   grid: { type: "6x5", cols: 6, rows: 5, rowsPerReel: [3, 5, 7, 6, 4, 5, 2], rowsFromSeed: false },
-  symbols: { high: 4, low: 6, lowStyle: "abstract", specials: ["WILD", "SCATTER", "BONUS"] },
+  // named symbols (Darshan, 2026-12-07, architecture 32): placement stays random; specials can be switched off
+  symbols: { high: ["H1", "H2", "H3", "H4"], low: ["L1", "L2", "L3", "L4", "L5", "L6"],
+    specials: [ { name: "WILD", on: true }, { name: "SCATTER", on: true }, { name: "BONUS", on: true }, { name: "MULTIPLIER", on: false }, { name: "COIN", on: false }, { name: "MYSTERY", on: false } ] },
   logo: { position: "top-center", bannerAboveGrid: false },
   mascot: { enabled: true },
   freeGames: [
@@ -308,7 +315,7 @@ const DEFAULT_CONFIG = {
   // architecture 30 (Darshan, 2026-12-03; ref66): bar over the top of the reel frame, tumbles and multiplier collected during a win
   tumbleMeter: { enabled: false, showOn: "both", label: "TUMBLE WIN", tumbles: 3, multiplier: "2x", winX: 2.05 },
   multiplierHolders: { enabled: false, look: "heads", count: 4, values: ["2x", "4x", "8x", "16x"] },  // architecture 23: row under the grid (Hell Butcher, ref63)
-  winSummary: { enabled: false, rows: [ { count: 10, amount: 2.00 }, { count: 8, amount: 0.80 } ] },
+  winSummary: { enabled: false, rows: [ { count: 10, amount: 2.00, symbol: "H1" }, { count: 8, amount: 0.80, symbol: "L1" } ] },
   bigWins: [ { name: "NICE WIN", multiplier: 10 }, { name: "MEGA WIN", multiplier: 25 }, { name: "SUPERB", multiplier: 50 }, { name: "SENSATIONAL", multiplier: 100 }, { name: "SUPER SENSATIONAL", multiplier: 250 } ],  // Darshan, 2026-12-01
   ribbon: { message: "HOLD SPACE FOR TURBO SPIN", secondLine: "", showLobbyAndClose: false },
   rebuyFeature: "Super Free Spins",
@@ -917,11 +924,9 @@ function checkSafeArea(elements, screenLabel) {
 /* ---------- symbols ---------- */
 function symbolSet() {
   const s = [];
-  const hi = Math.max(0, Math.min(8, cfg.symbols.high | 0)), lo = Math.max(0, Math.min(8, cfg.symbols.low | 0));
-  for (let i = 0; i < hi; i++) s.push({ label: "H" + (i + 1), kind: "high", color: G.symHigh, w: 2 });
-  const ranks = ["A", "K", "Q", "J", "10", "9", "8", "7"];
-  for (let i = 0; i < lo; i++) s.push({ label: cfg.symbols.lowStyle === "cardRanks" ? ranks[i] : "L" + (i + 1), kind: "low", color: G.symLow, w: 3 });
-  for (const sp of cfg.symbols.specials || []) s.push({ label: sp, kind: "special", color: G.symSpecial, w: 0.45 });
+  for (const n of cfg.symbols.high || []) s.push({ label: n, kind: "high", color: G.symHigh, w: 2 });
+  for (const n of cfg.symbols.low || []) s.push({ label: n, kind: "low", color: G.symLow, w: 3 });
+  for (const sp of cfg.symbols.specials || []) if (sp.on) s.push({ label: sp.name, kind: "special", color: G.symSpecial, w: 0.45 });
   if (!s.length) s.push({ label: "?", kind: "low", color: "#555", w: 1 });
   return s;
 }
@@ -929,7 +934,7 @@ function pickSymbols(n, salt = 0) {
   const set = symbolSet(), tot = set.reduce((a, b) => a + b.w, 0), rnd = mulberry32((cfg.seed | 0) + salt * 7919);
   return Array.from({ length: n }, () => { let x = rnd() * tot; for (const s of set) { x -= s.w; if (x <= 0) return s; } return set[set.length - 1]; });
 }
-function drawSymbol(ctx, s, x, y, w, h) {
+function drawSymbol(ctx, s, x, y, w, h, { icon = false } = {}) {   // icon: tiny copy (win summary), long names may go very small without a warning
   const m = Math.max(3, Math.min(w, h) * 0.06), r = Math.min(w, h) * 0.18;
   const sz = Math.min(w, h);
   if (s.kind === "special") {
@@ -938,7 +943,7 @@ function drawSymbol(ctx, s, x, y, w, h) {
   } else {
     plate(ctx, x + m, y + m, w - 2 * m, h - 2 * m, r, s.color, s.kind === "high" ? G.line : "#8a8a8a", Math.max(2, sz * 0.025));
   }
-  text(ctx, s.label, x + w / 2, y + h / 2 + 2, { size: Math.min(sz * (s.kind === "special" ? 0.26 : 0.34), 60), maxW: w - 4 * m, minSize: 8, stroke: "rgba(0,0,0,.55)" });
+  text(ctx, s.label, x + w / 2, y + h / 2 + 2, { size: Math.min(sz * (s.kind === "special" ? 0.26 : 0.34), 60), maxW: w - 4 * m, minSize: icon ? 6 : 8, stroke: "rgba(0,0,0,.55)" });
 }
 function drawBackground(ctx, burst = false) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -1183,12 +1188,12 @@ function drawLeftItem(ctx, b, it) {
     text(ctx, "TOTAL WIN", x + bw / 2, y + h * 0.66, { size: 30 * k, maxW: bw - 30 });
     text(ctx, money(0), x + bw / 2, y + h * 0.85, { size: 46 * k, maxW: bw - 30 });
   } else if (it.type === "summary") {
-    const syms = symbolSet().filter(s => s.kind !== "special");
+    const all = symbolSet(), syms = all.filter(s => s.kind !== "special"), pool = syms.length ? syms : all;
     rr(ctx, x, y, bw, h, 18); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = t.accent; ctx.stroke();
     it.rows.forEach((r, i) => {
       const ry = y + 15 * k + 56 * k * i + 28 * k;
       text(ctx, String(r.count), x + 22, ry, { size: 30 * k, align: "left" });
-      const s = syms[i % syms.length]; drawSymbol(ctx, s, x + bw * 0.36, ry - 22 * k, 44 * k, 44 * k);
+      const s = all.find(q => q.label === r.symbol) || pool[i % pool.length]; drawSymbol(ctx, s, x + bw * 0.36, ry - 22 * k, 44 * k, 44 * k, { icon: true });
       text(ctx, money(r.amount), x + bw - 18, ry, { size: 30 * k, align: "right", maxW: bw * 0.45, color: t.accent });
     });
   }
@@ -1615,7 +1620,82 @@ function btn(label, fn, cls) { const b = document.createElement("button"); b.typ
 const listParse = s => s.split(",").map(x => x.trim()).filter(Boolean);
 const numList = s => { const a = listParse(s).map(Number); return a.every(n => !isNaN(n)) ? a : undefined; };
 const nameValList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v)) return undefined; out.push({ name: n.trim(), value: +v }); } return out; };
-const countAmtList = s => { const out = []; for (const p of listParse(s)) { const [n, v] = p.split(":"); if (v === undefined || isNaN(+v) || isNaN(+n)) return undefined; out.push({ count: +n, amount: +v }); } return out; };
+
+/* ---------- Symbols section (architecture 32) ---------- */
+const SYM_MAX = { high: 8, low: 8, specials: 10 };
+const CARD_RANKS = ["A", "K", "Q", "J", "10", "9", "8", "7"];
+const SPECIAL_IDEAS = ["WILD", "SCATTER", "BONUS", "MULTIPLIER", "COIN", "MYSTERY", "COLLECT", "STICKY WILD", "EXPANDING WILD", "BOMB"];
+function symInput(value, onInput) {
+  const i = document.createElement("input"); i.type = "text"; i.value = value; i.maxLength = 16;
+  i.addEventListener("input", () => { if (!i.value.trim()) return; onInput(i.value.trim()); onChange(false); });
+  i.addEventListener("change", () => { normalise(cfg); checkpoint(); onChange(true); });
+  return i;
+}
+function symList(kind, title) {
+  const list = cfg.symbols[kind], out = [];
+  const head = document.createElement("div"); head.className = "symhead"; head.textContent = `${title} (${list.length}/${SYM_MAX[kind]})`;
+  if (list.length < SYM_MAX[kind]) head.append(btn("Add", () => {
+    if (kind === "specials") { const used = list.map(x => x.name); const n = SPECIAL_IDEAS.find(x => !used.includes(x)) || "SPECIAL " + (list.length + 1); list.push({ name: n, on: true }); }
+    else { const p = kind === "high" ? "H" : "L"; let n = list.length + 1; while (list.includes(p + n)) n++; list.push(p + n); }
+    normalise(cfg); onChange(true);
+  }));
+  out.push(head);
+  list.forEach((item, i) => {
+    const row = document.createElement("div"); row.className = "symrow"; row.dataset.sym = kind + "." + i;
+    if (kind === "specials") {
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!item.on; cb.title = "Show this special symbol"; cb.setAttribute("aria-label", "Show " + item.name);
+      cb.addEventListener("change", () => { item.on = cb.checked; normalise(cfg); checkpoint(); onChange(true); });
+      row.append(cb, symInput(item.name, v => { const old = item.name; item.name = v; renameSummarySym(old, v); }));
+    } else row.append(symInput(item, v => { const old = list[i]; list[i] = v; renameSummarySym(old, v); }));
+    const x = btn("×", () => { list.splice(i, 1); normalise(cfg); onChange(true); }, "x"); x.title = "Remove"; x.setAttribute("aria-label", "Remove symbol");
+    row.append(x); out.push(row);
+  });
+  return out;
+}
+function renameSummarySym(oldName, newName) { cfg.winSummary.rows.forEach(r => { if (r.symbol === oldName) r.symbol = newName; }); }
+function symbolsForm() {
+  const quick = document.createElement("div"); quick.className = "row";
+  quick.append(
+    btn("Card ranks (A K Q J…)", () => { cfg.symbols.low = CARD_RANKS.slice(0, Math.max(1, cfg.symbols.low.length)); normalise(cfg); onChange(true); }),
+    btn("Numbered (H1, L1…)", () => { cfg.symbols.high = cfg.symbols.high.map((_, i) => "H" + (i + 1)); cfg.symbols.low = cfg.symbols.low.map((_, i) => "L" + (i + 1)); normalise(cfg); onChange(true); }));
+  return [quick, ...symList("high", "High symbols"), ...symList("low", "Low symbols"), ...symList("specials", "Special symbols")];
+}
+function summaryRowsForm() {
+  if (!cfg.winSummary.enabled) return [];
+  const rows = cfg.winSummary.rows, names = symbolSet().map(s => s.label), out = [];
+  const head = document.createElement("div"); head.className = "symhead"; head.textContent = "Summary rows (count, amount, symbol)";
+  if (rows.length < 3) head.append(btn("Add", () => { rows.push({ count: 8, amount: 1, symbol: names[rows.length] || names[0] }); normalise(cfg); onChange(true); }));
+  out.push(head);
+  rows.forEach((r, i) => {
+    const row = document.createElement("div"); row.className = "symrow"; row.dataset.summary = i;
+    const num = (key, step) => { const n = document.createElement("input"); n.type = "number"; n.value = r[key]; if (step) n.step = step; n.setAttribute("aria-label", key);
+      n.addEventListener("input", () => { const v = parseFloat(n.value); if (isNaN(v)) return; r[key] = v; onChange(false); });
+      n.addEventListener("change", () => { normalise(cfg); checkpoint(); onChange(true); }); return n; };
+    const sel = document.createElement("select"); sel.setAttribute("aria-label", "Symbol");
+    [...new Set([...names, r.symbol])].forEach(n => { const o = document.createElement("option"); o.value = o.textContent = n; sel.appendChild(o); });
+    sel.value = r.symbol; sel.addEventListener("change", () => { r.symbol = sel.value; checkpoint(); onChange(true); });
+    const x = btn("×", () => { rows.splice(i, 1); onChange(true); }, "x"); x.title = "Remove row";
+    row.append(num("count"), num("amount", "0.01"), sel, x); out.push(row);
+  });
+  return out;
+}
+function normaliseSymbols(c, notes) {
+  const S = c.symbols = c.symbols && typeof c.symbols === "object" ? c.symbols : clone(DEFAULT_CONFIG.symbols);
+  const nm = v => String(v == null ? "" : v).trim().slice(0, 16);
+  // older configs: counts and a low style instead of names
+  if (!Array.isArray(S.high)) { const n = Math.max(0, Math.min(8, Number(S.high) | 0)); S.high = Array.from({ length: isNaN(Number(S.high)) ? 4 : n }, (_, i) => "H" + (i + 1)); }
+  if (!Array.isArray(S.low)) { const n = Math.max(0, Math.min(8, isNaN(Number(S.low)) ? 6 : Number(S.low) | 0)); S.low = Array.from({ length: n }, (_, i) => S.lowStyle === "cardRanks" ? CARD_RANKS[i] : "L" + (i + 1)); }
+  delete S.lowStyle;
+  if (!Array.isArray(S.specials)) S.specials = [];
+  S.specials = S.specials.map(x => typeof x === "string" ? { name: x, on: true } : x && typeof x === "object" ? { name: x.name, on: x.on !== false } : null).filter(Boolean);
+  const tidy = (arr, kind, label) => {
+    const seen = new Set(), out = [];
+    for (const v of arr) { let n = nm(kind === "specials" ? v.name : v); if (!n) continue; const base = n; let k = 2; while (seen.has(n)) n = base.slice(0, 13) + " " + k++; seen.add(n); out.push(kind === "specials" ? { name: n, on: !!v.on } : n); }
+    if (out.length > SYM_MAX[kind]) notes.push(`Only the first ${SYM_MAX[kind]} ${label} are used; ${out.length - SYM_MAX[kind]} more in the config were left out.`);
+    return out.slice(0, SYM_MAX[kind]);
+  };
+  S.high = tidy(S.high, "high", "high symbols"); S.low = tidy(S.low, "low", "low symbols"); S.specials = tidy(S.specials, "specials", "special symbols");
+}
 
 /* Templates (Darshan, 2026-12-02: "too many options"): grid sizes only. Everything else is set in the form sections. */
 const TEMPLATES = ["3x3", "4x4", "5x3", "5x5", "6x6"].map(g => ({ name: g + " grid", cfg: { grid: { type: g } } }))
@@ -1641,12 +1721,10 @@ function buildForm() {
     g.type === "custom" ? field("Columns (3-8)", "grid.cols", "number") : null,
     g.type === "custom" ? field("Rows (3-8)", "grid.rows", "number") : null,
     g.type === "7col-variable" ? field("Rows per reel", "grid.rowsPerReel", "text", { fmt: v => v.join(", "), parse: numList }) : null,
-    g.type === "7col-variable" ? field("Rows from seed", "grid.rowsFromSeed", "checkbox") : null,
-    field("High symbols", "symbols.high", "number"),
-    field("Low symbols", "symbols.low", "number"),
-    field("Low style", "symbols.lowStyle", "select", { options: ["abstract", "cardRanks"] }),
-    field("Specials", "symbols.specials", "text", { fmt: v => v.join(", "), parse: listParse })
+    g.type === "7col-variable" ? field("Rows from seed", "grid.rowsFromSeed", "checkbox") : null
   ]));
+
+  F.appendChild(fs("Symbols", symbolsForm(), "Symbols land at random on the grid. Use ⟳ Reshuffle for a new layout. Untick a special symbol to leave it out."));
 
   F.appendChild(fs("Logo and mascot", [
     field("Logo text (game name)", "gameName", "text", { placeholder: "Game Logo" }),
@@ -1741,7 +1819,7 @@ function buildForm() {
     field("Multiplier tube", "multiplierTube.enabled", "checkbox"),
     field("Tube values", "multiplierTube.values", "text", { fmt: v => v.join(", "), parse: listParse }),
     field("Win summary", "winSummary.enabled", "checkbox"),
-    field("Summary rows (count:amount)", "winSummary.rows", "text", { fmt: v => v.map(r => `${r.count}:${r.amount}`).join(", "), parse: countAmtList })
+    ...summaryRowsForm()
   ]));
 
   const tPick = picker("Tier", "tier", cfg.bigWins.map(t => t.name), cfg.bigWins.length < 5 ? () => { const used = cfg.bigWins.map(t => slug(t.name)); let n = 1; while (used.includes(slug("NEW TIER " + n))) n++; cfg.bigWins.push({ name: "NEW TIER " + n, multiplier: 100 }); } : null, i => cfg.bigWins.splice(i, 1));
@@ -1794,7 +1872,7 @@ function normalise(c) {
   c.grid.cols = clamp(c.grid.cols, 3, 8, 6) | 0; c.grid.rows = clamp(c.grid.rows, 3, 8, 5) | 0;
   c.grid.rowsPerReel = (Array.isArray(c.grid.rowsPerReel) ? c.grid.rowsPerReel : []).slice(0, 7).map(v => clamp(v, 1, 12, 4) | 0);
   if (!["3x3", "4x4", "5x3", "5x4", "5x5", "6x5", "6x6", "7x7", "8x8", "7col-variable", "custom"].includes(c.grid.type)) c.grid.type = "6x5";
-  c.symbols.high = clamp(c.symbols.high, 0, 8, 4) | 0; c.symbols.low = clamp(c.symbols.low, 0, 8, 6) | 0;
+  normaliseSymbols(c, notes);
   c.currency.decimals = clamp(c.currency.decimals, 0, 4, 2) | 0;
   c.export.jpgQuality = clamp(c.export.jpgQuality, 0.1, 1, 0.92);
   (c.freeGames || []).forEach(f => {
@@ -1809,7 +1887,10 @@ function normalise(c) {
   c.bigWins.forEach(t => t.multiplier = clamp(t.multiplier, 0, 1e7, 10));
   c.jackpots.tiers = cut(c.jackpots.tiers, 4, "jackpot tiers");
   c.multiplierTube.values = cut(c.multiplierTube.values, 5, "multiplier tube values");
-  c.winSummary.rows = cut(c.winSummary.rows, 3, "win summary rows");
+  c.winSummary.rows = cut(c.winSummary.rows, 3, "win summary rows").map((r, i) => {
+    r = r && typeof r === "object" ? r : {}; const names = [...c.symbols.high, ...c.symbols.low, ...c.symbols.specials.map(x => x.name)];
+    const sym = typeof r.symbol === "string" && names.includes(r.symbol) ? r.symbol : ([...c.symbols.high, ...c.symbols.low][i] || names[0] || "");
+    return { count: Math.round(clamp(r.count, 0, 999, 8)), amount: clamp(r.amount, 0, 1e12, 1), symbol: sym }; });
   if (!["top-center", "top-left", "top-right", "right-side"].includes(c.logo.position)) c.logo.position = "top-center";
   const pick = (v, list) => list.includes(v) ? v : list[0];
   c.styles.bigWin = pick(c.styles.bigWin, STYLE_OPTS.bigWin); c.styles.intro = pick(c.styles.intro, STYLE_OPTS.intro); c.styles.outro = pick(c.styles.outro, STYLE_OPTS.outro);
@@ -1912,7 +1993,7 @@ function screensFor(section) {
   const list = screens(), has = (f, name) => f.endsWith("_" + slug(name)), by = re => list.filter(s => re.test(s.file));
   const fg = cfg.freeGames[formPick.fg], bg = cfg.betGroups[formPick.bg], tier = cfg.bigWins[formPick.tier];
   switch (section) {
-    case "Grid": case "Logo and mascot": case "Optional elements": case "Bottom ribbon": case "Multiplier holders (throwers, cannons, boxes)": return by(/^base$/);
+    case "Grid": case "Symbols": case "Logo and mascot": case "Optional elements": case "Bottom ribbon": case "Multiplier holders (throwers, cannons, boxes)": return by(/^base$/);
     case "Tumble meter": return cfg.tumbleMeter.showOn === "freegame" ? by(/^freegame_/).slice(0, 1) : by(/^base$/);
     case "Free games and buy feature": {
       const own = fg ? list.filter(s => /^(confirm-buy|feature-card|freegame-intro|freegame|retrigger|freegame-outro)_/.test(s.file) && has(s.file, fg.name)) : [];
@@ -2599,7 +2680,7 @@ function sceneBoxes(key) {
   const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent, fields: (e.fields || []).map(f => ({ label: f.label, path: f.path })) });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
-window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectOnly(id); renderStage(); }, selectMany: ids => { selectedId = ids[0] || null; extraSel = ids.slice(1); renderStage(); }, get selection() { return selection().map(e => e.id); }, rotation: id => { const e = findEl(id); return e ? e.rot || 0 : null; }, show: id => { currentScreen = id; selectOnly(null); refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors], projects: { list: () => projects.list.map(p => ({ id: p.id, name: p.name })), get current() { return projects.current; }, open: openProject } };
+window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectOnly(id); renderStage(); }, selectMany: ids => { selectedId = ids[0] || null; extraSel = ids.slice(1); renderStage(); }, get selection() { return selection().map(e => e.id); }, rotation: id => { const e = findEl(id); return e ? e.rot || 0 : null; }, show: id => { currentScreen = id; selectOnly(null); refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, symbolSet, pickSymbols, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors], projects: { list: () => projects.list.map(p => ({ id: p.id, name: p.name })), get current() { return projects.current; }, open: openProject } };
 restoreAutosave(); buildForm(); refresh(); checkpoint();
 </script>
 </body>

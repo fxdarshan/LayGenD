@@ -368,6 +368,15 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Undo, scope, reset, visibility, exports with rotation | Done |
 | Checks in `tests/editor-check.js` (section 19); all three suites pass | Done |
 
+## Phase 24: Symbols category (Done, 2026-12-07)
+
+| Task | Status |
+|---|---|
+| Symbols section: named high / low / special lists, Add, rename, remove | Done |
+| Special symbols switch on / off; Card ranks and Numbered buttons | Done |
+| Win summary rows pick a symbol | Done |
+| Old configs converted; checks in `tests/edge-check.js` (section 26); all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map
