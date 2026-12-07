@@ -842,3 +842,23 @@ Darshan: "selecting multiple elements at once by either pressing control key on 
 - **Rotate (new, also for one element):** a round knob above the frame (below it when the frame touches the top). One element turns about its own centre; a group turns about the group centre, each element turning with it. Straight angles (0, 90, 180, 270) pull within 4°; Shift: 15° steps; Alt: free. The inspector has an R° box. A turned element's resize handles work in its own turned frame. Parts of a turned popup turn with it. Rotation is saved in the edit (`r`, degrees), drawn in exports, cleared by the ↺ reset button and Reset element, and the safe-area check uses the turned corners.
 - **Edits:** a group change is one undo step, saved in All screens or This screen only like a single edit. Visible and Reset element apply to every selected element.
 - Inspector: "N elements selected"; X / Y / W / H show the group box (read-only for a group).
+
+## 32. Symbols category (Darshan, 2026-12-07) — plan, waiting for OK
+
+Darshan: "create a category to add symbols and name them".
+
+**Today:** Grid has "High symbols" (count), "Low symbols" (count), "Low style" (H1..H8 / L1..L8 or A K Q J 10 9) and "Specials" (one comma list). Names cannot be set one by one.
+
+**Proposal: a new left panel section "Symbols"** (moved out of Grid):
+- Three groups, each a list you can Add to, Remove from and rename one by one: **High symbols**, **Low symbols**, **Special symbols**.
+- Each symbol has a **Name** (what is printed on the cell, e.g. "SKULL", "CROWN", "A") and a **Type**. The type decides the cell shade only: high = light grey, low = dark grey, special = white border. Everything stays grey wireframe.
+- **Defaults:** High H1, H2, H3, H4; Low A, K, Q, J, 10, 9 (or L1..L6); Special WILD, SCATTER, BONUS. Same mockups as today until a name is changed.
+- **Limits:** up to 8 high, 8 low, 6 special; at least 1 symbol in total. Long names shrink to fit the cell (two lines if needed).
+- **Quick fill:** one button "Card ranks" fills the low list with A K Q J 10 9 8 7; "Numbered" goes back to L1, L2 ...
+- **Where names appear:** every grid cell on every screen (base, free games, Multihold and Split-grid grids, both orientations). Reshuffle still mixes them; high and low symbols show up more often than specials, as now.
+- Old saved projects and imports keep working: their counts turn into the matching default names.
+
+**Questions for Darshan:**
+1. Should a symbol also be pinned to a fixed cell (for example, 3 SCATTERs always visible on the base game to show a trigger), or is random placement enough?
+2. Should the Win summary rows (left panel) pick a symbol name from this list instead of showing a plain icon?
+3. Any other symbol types needed (e.g. MULTIPLIER, COIN / MONEY, MYSTERY) beyond high / low / special?
