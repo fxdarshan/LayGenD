@@ -517,6 +517,62 @@ function check(ok, msg) { if (ok) passes++; else { failures++; console.error('  
     await page.evaluate(() => LayGenD.loadConfig({}));
   }
 
+  // Holders per game mode, steady strip, two-way highlight (edge-cases 27, architecture 33)
+  {
+    const parts = (cfg, re) => page.evaluate(([c, r]) => { LayGenD.loadConfig(c); const s = LayGenD.screens().find(s => new RegExp(r).test(s.file)); return LayGenD.sceneBoxes(s.key).base.filter(e => /^holders\./.test(e.id)).map(e => e.id); }, [cfg, re]);
+    const fgs = h1 => [{ name: 'Free Spins', spins: 10, priceMultiplier: 100, buyable: true, holders: h1 }, { name: 'Super Free Spins', spins: 10, priceMultiplier: 250, buyable: true, holders: { enabled: false } }];
+    const mixed = { multiplierHolders: { enabled: true, count: 4 }, freeGames: fgs({ enabled: true, look: 'cannons', count: 6, values: ['5x', '10x'] }) };
+    check((await parts(mixed, '^base$')).length === 4, 'base game shows its own 4 holders');
+    check((await parts(mixed, '^freegame_free-spins$')).length === 6, 'Free Spins shows its own 6 holders');
+    check((await parts(mixed, '^freegame_super-free-spins$')).length === 0, 'Super Free Spins with holders off shows none');
+    const look = await page.evaluate(() => [LayGenD.config.multiplierHolders.look, LayGenD.config.freeGames[0].holders.look, LayGenD.config.freeGames[0].holders.values.join(' ')]);
+    check(look[0] === 'heads' && look[1] === 'cannons' && look[2] === '5x 10x 20x 40x 80x 160x', 'look and values per mode ' + look);
+    const mig = await page.evaluate(() => { LayGenD.loadConfig({ multiplierHolders: { enabled: true, count: 5, look: 'boxes' } }); return LayGenD.config.freeGames.map(f => [f.holders.enabled, f.holders.count, f.holders.look].join()); });
+    check(mig.every(x => x === 'true,5,boxes'), 'old single holder setting copied to every free game ' + mig);
+    await page.evaluate(c => LayGenD.loadConfig(c), mixed);
+    const fp = await page.evaluate(() => { const s = LayGenD.screens().find(s => s.file === 'freegame_free-spins'); return LayGenD.sceneBoxes(s.key).base.find(e => e.id === 'holders.0').fields[0].path; });
+    check(fp === 'freeGames.0.holders.values.0', 'free game holder edits its own value ' + fp);
+    await page.evaluate(() => [...document.querySelectorAll('#form details.sec > summary')].find(s => /^Multiplier holders/.test(s.textContent)).click()); await page.waitForTimeout(200);
+    const hf = await page.evaluate(() => [...document.querySelectorAll('#form details.sec[open] [data-holders]')].map(h => h.textContent + ':' + h.querySelector('input').checked));
+    check(hf.join('|') === 'Base game:true|Free Spins:true|Super Free Spins:false', 'holders section has one switch per game mode ' + hf);
+    await page.evaluate(() => document.querySelector('#form [data-holders="freeGames.1.holders"] input').click()); await page.waitForTimeout(200);
+    check(await page.evaluate(() => LayGenD.config.freeGames[1].holders.enabled === true), 'switching a mode on from the form');
+
+    // strip stays where it is when a section opens
+    await page.evaluate(() => LayGenD.loadConfig({}));
+    const st = await page.evaluate(async () => {
+      const tabs = document.querySelector('#tabs'), last = [...tabs.querySelectorAll('.thumb')].at(-3);
+      last.click(); await new Promise(r => setTimeout(r, 300));
+      tabs.scrollLeft = tabs.scrollWidth; await new Promise(r => setTimeout(r, 50));
+      const before = { cur: document.querySelector('#tabs .thumb.active').dataset.id, x: tabs.scrollLeft };
+      for (const name of ['Grid', 'Symbols', 'Logo and mascot', 'Bottom ribbon']) { [...document.querySelectorAll('#form details.sec > summary')].find(s => s.textContent === name).click(); await new Promise(r => setTimeout(r, 120)); }
+      return { before, cur: document.querySelector('#tabs .thumb.active').dataset.id, x: tabs.scrollLeft };
+    });
+    check(st.cur === st.before.cur && Math.abs(st.x - st.before.x) < 2 && st.x > 0, 'opening sections keeps the screen and the strip position ' + JSON.stringify(st));
+
+    // side panel field -> preview element and thumbnails
+    await page.evaluate(() => LayGenD.editor.show('01_base'));
+    await page.evaluate(() => [...document.querySelectorAll('#form details.sec > summary')].find(s => s.textContent === 'Logo and mascot').click()); await page.waitForTimeout(150);
+    await page.evaluate(() => document.querySelector('#form [data-path="gameName"] input').focus()); await page.waitForTimeout(150);
+    const fs1 = await page.evaluate(() => ({ sel: LayGenD.editor.selected, hl: document.querySelectorAll('#tabs .thumb.hl').length, cur: document.querySelector('#tabs .thumb.active').dataset.id }));
+    check(fs1.sel === 'logo' && fs1.hl > 3 && fs1.cur === '01_base', 'focusing the logo text selects the logo and marks its thumbnails ' + JSON.stringify(fs1));
+    await page.evaluate(() => LayGenD.loadConfig({ tumbleMeter: { enabled: true, showOn: 'freegame' } })); await page.evaluate(() => LayGenD.editor.show('01_base'));
+    await page.evaluate(() => [...document.querySelectorAll('#form details.sec > summary')].find(s => s.textContent === 'Tumble meter').click()); await page.waitForTimeout(150);
+    await page.evaluate(() => document.querySelector('#form [data-path="tumbleMeter.label"] input').focus()); await page.waitForTimeout(200);
+    const fs2 = await page.evaluate(() => ({ sel: LayGenD.editor.selected, cur: document.querySelector('#tabs .thumb.active').dataset.id }));
+    check(fs2.sel === 'tumbleMeter' && /freegame/.test(fs2.cur), 'a field whose element is not on this screen goes to a screen that shows it ' + JSON.stringify(fs2));
+
+    // preview element -> side panel section and field
+    await page.evaluate(() => { LayGenD.loadConfig({ multiplierHolders: { enabled: true } }); LayGenD.editor.show('01_base'); LayGenD.editor.select('holders.1'); LayGenD.editor.panelFor('holders.1'); }); await page.waitForTimeout(150);
+    const pf = await page.evaluate(() => ({ open: document.querySelector('#form details.sec[open] summary').textContent, hl: document.querySelector('#form .hl') && document.querySelector('#form .hl').dataset.path, cur: document.querySelector('#tabs .thumb.active').dataset.id }));
+    check(/^Multiplier holders/.test(pf.open) && pf.hl === 'multiplierHolders.values' && pf.cur === '01_base', 'clicking a holder opens its section and flashes its field ' + JSON.stringify(pf));
+    for (const [id, sec] of [['logo', 'Logo and mascot'], ['grid', 'Grid'], ['ribbon', 'Bottom ribbon'], ['left.bet.0', 'Bet groups'], ['left.buy.0', 'Free games and buy feature']]) {
+      const o = await page.evaluate(id => { LayGenD.editor.panelFor(id); return document.querySelector('#form details.sec[open] summary').textContent; }, id);
+      check(o === sec, `clicking ${id} opens ${sec} (got ${o})`);
+    }
+    await page.evaluate(() => LayGenD.loadConfig({}));
+  }
+
   // Saved projects (edge-cases 20): migration, damaged storage, export and import of a project file
   {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });

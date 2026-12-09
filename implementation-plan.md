@@ -377,6 +377,15 @@ Darshan: a provision for heads, cannons or boxes holding multipliers under the g
 | Win summary rows pick a symbol | Done |
 | Old configs converted; checks in `tests/edge-check.js` (section 26); all three suites pass | Done |
 
+## Phase 25: Holders per game mode, steady strip, two-way highlight (Done, 2026-12-09)
+
+| Task | Status |
+|---|---|
+| Holders: switch, look, number, values per game mode; old configs copied | Done |
+| Strip and side panel never jump; sections keep the current screen | Done |
+| Field focus selects the element and outlines thumbnails; element click opens and flashes its field | Done |
+| Checks in `tests/edge-check.js` (section 27); all three suites pass | Done |
+
 ---
 
 ## Acceptance criteria map

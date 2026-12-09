@@ -64,6 +64,8 @@
   #tabs .thumb.rel { border-color:var(--blue); }
   #tabs .thumb.flash { animation: secFlash 1.6s ease-out; }
   #form details.sec.flash { animation: secFlash 1.6s ease-out; }
+  #form .hl { border-radius:6px; box-shadow:0 0 0 2px var(--blue); animation: secFlash 1.6s ease-out; }
+  #tabs .thumb.hl { border-color:var(--blue); box-shadow:0 0 0 2px rgba(76,110,245,.7); }
   #form details.sec[open] { border-color:var(--blue); background:rgba(76,110,245,.06); }
   @keyframes secFlash { 0% { box-shadow:0 0 0 3px var(--blue); background:rgba(76,110,245,.25); } 100% { box-shadow:0 0 0 0 transparent; } }
   #tabs .thumb.active { border-color:var(--blue); background:var(--panel2); box-shadow:0 0 0 2px rgba(76,110,245,.45); }
@@ -496,7 +498,11 @@ function computeLayoutPortrait() {
   return L;
 }
 /* Multiplier holders row (architecture 23): height and how far the figures reach up over the grid's bottom edge. */
-function holderRow() { const m = cfg.multiplierHolders; if (!m || !m.enabled) return null; if (m.look === "plaques") return PORTRAIT ? { h: 100, overlap: 0 } : { h: 84, overlap: 0 };
+/* Holders are set per game mode (Darshan, 2026-12-09, architecture 33): the base game uses cfg.multiplierHolders,
+   each free game its own f.holders. HOLD is the set for the screen being built (set in baseElements). */
+let HOLD = null;
+const holdersFor = state => (state && state.mode === "freegame" && state.feature && state.feature.holders) || cfg.multiplierHolders;
+function holderRow() { const m = HOLD || cfg.multiplierHolders; if (!m || !m.enabled) return null; if (m.look === "plaques") return PORTRAIT ? { h: 100, overlap: 0 } : { h: 84, overlap: 0 };
   return PORTRAIT ? { h: 200, overlap: 45 } : { h: 170, overlap: 40 }; }
 function holderValues(m = cfg.multiplierHolders) {
   const c0 = Number(m.count), n = isNaN(c0) ? 4 : Math.round(Math.max(2, Math.min(8, c0))), v = (Array.isArray(m.values) ? m.values : []).map(String).filter(x => x.trim()).slice(0, n);
@@ -615,7 +621,8 @@ function el(id, box, draw, opts = {}) {
 }
 
 function baseElements(state = {}) {
-  const L = computeLayout(), out = [];
+  HOLD = holdersFor(state);
+  const L = computeLayout(), out = [], H = HOLD, hPath = H === cfg.multiplierHolders ? "multiplierHolders" : `freeGames.${cfg.freeGames.indexOf(state.feature)}.holders`;
   if (L.backdrop) out.push(el("backdrop", L.backdrop, drawBackdrop, { essential: false, fields: [{ label: "Label", path: "featureBackdrop.label" }] }));
   if (L.jackpot) out.push(el("jackpot", L.jackpot, drawJackpots));
   if (L.banners) out.push(el("bannerSlots", L.banners, drawBannerSlots, { fields: cfg.bannerSlots.labels.map((_, i) => ({ label: "Banner " + (i + 1), path: `bannerSlots.labels.${i}` })) }));
@@ -629,9 +636,9 @@ function baseElements(state = {}) {
     if (on === "both" || (on === "freegame") === fg) out.push(el("tumbleMeter", L.tumble, drawTumbleMeter, { fields: [{ label: "Label", path: "tumbleMeter.label" }, { label: "Tumbles", path: "tumbleMeter.tumbles", type: "number" }, { label: "Multiplier collected", path: "tumbleMeter.multiplier" }, { label: "Win × bet", path: "tumbleMeter.winX", type: "number" }] }));
   }
   if (L.holders) {
-    const vals = holderValues(), n = vals.length, gap = Math.min(18, L.holders.w * 0.02), hw = (L.holders.w - gap * (n - 1)) / n;
-    out.push(el("holders", L.holders, drawHolderRow, { fields: [] }));
-    vals.forEach((v, i) => out.push(el("holders." + i, { x: L.holders.x + i * (hw + gap), y: L.holders.y, w: hw, h: L.holders.h }, (ctx, b) => drawHolder(ctx, b, holderValues()[i] || v), { parent: "holders", fields: [{ label: "Holder " + (i + 1) + " value", path: `multiplierHolders.values.${i}` }] })));
+    const vals = holderValues(H), n = vals.length, gap = Math.min(18, L.holders.w * 0.02), hw = (L.holders.w - gap * (n - 1)) / n;
+    out.push(el("holders", L.holders, (ctx, b) => drawHolderRow(ctx, b, H), { fields: [{ label: "Number of holders", path: hPath + ".count", type: "number" }] }));
+    vals.forEach((v, i) => out.push(el("holders." + i, { x: L.holders.x + i * (hw + gap), y: L.holders.y, w: hw, h: L.holders.h }, (ctx, b) => drawHolder(ctx, b, holderValues(H)[i] || v, H), { parent: "holders", fields: [{ label: "Holder " + (i + 1) + " value", path: `${hPath}.values.${i}` }] })));
   }
   if (L.mascot) out.push(el("mascot", L.mascot, drawMascot));
   for (const it of layoutLeft(state, L.leftPanel)) out.push(el(it.id, it.box, (ctx, b) => drawLeftItem(ctx, b, it), { fields: leftFields(it) }));
@@ -1080,14 +1087,14 @@ function drawTumbleMeter(ctx, b) {
   });
 }
 /* Multiplier holders (architecture 23, ref63): a chain behind the figures, then a figure and a value plaque per holder. */
-function drawHolderRow(ctx, b) {
-  if (cfg.multiplierHolders.look !== "heads") return;
+function drawHolderRow(ctx, b, H = cfg.multiplierHolders) {
+  if (H.look !== "heads") return;
   const y = b.y + b.h * 0.42;
   ctx.save(); ctx.setLineDash([14, 8]); ctx.lineWidth = 6; ctx.strokeStyle = G.frame;
   ctx.beginPath(); ctx.moveTo(b.x, y); ctx.lineTo(b.x + b.w, y); ctx.stroke(); ctx.restore();
 }
-function drawHolder(ctx, b, value) {
-  const look = cfg.multiplierHolders.look, plaqueOnly = look === "plaques";
+function drawHolder(ctx, b, value, H = cfg.multiplierHolders) {
+  const look = H.look, plaqueOnly = look === "plaques";
   const ph = plaqueOnly ? b.h - 8 : b.h * 0.32, py = b.y + b.h - ph, fh = py - b.y - 4, cx = b.x + b.w / 2;
   let labelY = b.y + fh * 0.4, labelX = cx;
   ctx.save(); ctx.fillStyle = shade(G.panel, -0.35); ctx.strokeStyle = G.line; ctx.lineWidth = 3;
@@ -1564,7 +1571,7 @@ function getPath(o, p) { return p.split(".").reduce((a, k) => a == null ? a : a[
 function setPath(o, p, v) { const ks = p.split("."); let a = o; ks.slice(0, -1).forEach(k => a = a[k]); a[ks[ks.length - 1]] = v; }
 
 function field(label, path, type = "text", opts = {}) {
-  const wrap = document.createElement("label");
+  const wrap = document.createElement("label"); wrap.dataset.path = path;
   wrap.innerHTML = `<span>${label}</span>`;
   let el;
   if (type === "select") { el = document.createElement("select"); opts.options.forEach(o => { const op = document.createElement("option"); op.value = o; op.textContent = o; el.appendChild(op); }); el.value = getPath(cfg, path); }
@@ -1634,7 +1641,7 @@ function symList(kind, title) {
   }));
   out.push(head);
   list.forEach((item, i) => {
-    const row = document.createElement("div"); row.className = "symrow"; row.dataset.sym = kind + "." + i;
+    const row = document.createElement("div"); row.className = "symrow"; row.dataset.sym = kind + "." + i; row.dataset.path = "symbols." + kind + "." + i;
     if (kind === "specials") {
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!item.on; cb.title = "Show this special symbol"; cb.setAttribute("aria-label", "Show " + item.name);
       cb.addEventListener("change", () => { item.on = cb.checked; normalise(cfg); checkpoint(); onChange(true); });
@@ -1660,7 +1667,7 @@ function summaryRowsForm() {
   if (rows.length < 3) head.append(btn("Add", () => { rows.push({ count: 8, amount: 1, symbol: names[rows.length] || names[0] }); normalise(cfg); onChange(true); }));
   out.push(head);
   rows.forEach((r, i) => {
-    const row = document.createElement("div"); row.className = "symrow"; row.dataset.summary = i;
+    const row = document.createElement("div"); row.className = "symrow"; row.dataset.summary = i; row.dataset.path = "winSummary.rows." + i;
     const num = (key, step) => { const n = document.createElement("input"); n.type = "number"; n.value = r[key]; if (step) n.step = step; n.setAttribute("aria-label", key);
       n.addEventListener("input", () => { const v = parseFloat(n.value); if (isNaN(v)) return; r[key] = v; onChange(false); });
       n.addEventListener("change", () => { normalise(cfg); checkpoint(); onChange(true); }); return n; };
@@ -1768,12 +1775,22 @@ function buildForm() {
   ], "The screen after the trigger where the player picks a feature. Cards: 2 to 6. Pick a card to edit it, or Add / Remove cards. You can also click a card on the screen."));
 
   // Multiplier holders: their own category, one switch for every screen (Darshan 2026-12-02, ref63)
+  // Multiplier holders per game mode (Darshan 2026-12-09, architecture 33): own switch, look, count and values for the base game and each free game
+  const holderMode = (title, path, H) => {
+    const head = document.createElement("div"); head.className = "symhead"; head.dataset.holders = path; head.dataset.path = path + ".enabled";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = H.enabled; cb.setAttribute("aria-label", "Holders in " + title);
+    cb.addEventListener("change", () => { H.enabled = cb.checked; normalise(cfg); checkpoint(); onChange(true); });
+    const lb = document.createElement("label"); lb.style.margin = "0"; lb.style.gap = "6px"; lb.style.justifyContent = "flex-start"; lb.append(cb, document.createTextNode(title));
+    head.appendChild(lb);
+    if (!H.enabled) return [head];
+    const look = field("Look", path + ".look", "select", { options: STYLE_OPTS.holders }); look.querySelectorAll("option").forEach(o => o.textContent = { heads: "Heads", cannons: "Cannons", boxes: "Boxes", plaques: "Plaques only" }[o.value]);
+    return [head, look, field("Number of holders (2-8)", path + ".count", "number", { rebuildOnChange: true }),
+      field("Values", path + ".values", "text", { fmt: () => holderValues(H).join(", "), parse: v => { const l = listParse(v).slice(0, 8); if (l.length >= 2) H.count = l.length; return l; }, rebuildOnChange: true })];
+  };
   F.appendChild(fs("Multiplier holders (throwers, cannons, boxes)", [
-    field("Show on all screens", "multiplierHolders.enabled", "checkbox"),
-    (() => { const w = field("Holder look", "multiplierHolders.look", "select", { options: STYLE_OPTS.holders }); w.querySelectorAll("option").forEach(o => o.textContent = { heads: "Heads", cannons: "Cannons", boxes: "Boxes", plaques: "Plaques only" }[o.value]); return w; })(),
-    field("Number of holders (2-8)", "multiplierHolders.count", "number", { rebuildOnChange: true }),
-    field("Holder values", "multiplierHolders.values", "text", { fmt: () => holderValues().join(", "), parse: v => { const l = listParse(v).slice(0, 8); if (l.length >= 2) cfg.multiplierHolders.count = l.length; return l; }, rebuildOnChange: true })
-  ], "A row under the grid holding multipliers, like the chained heads in Hell Butcher. Shows on the base game, free games and every popup behind them."));
+    ...holderMode("Base game", "multiplierHolders", cfg.multiplierHolders),
+    ...cfg.freeGames.flatMap((f, i) => holderMode(f.name, `freeGames.${i}.holders`, f.holders))
+  ], "A row under the grid holding multipliers, like the chained heads in Hell Butcher. Tick a game mode to show it there; each mode has its own look, number and values. Popups show the holders of the game behind them."));
 
   // Tumble meter: bar over the reel frame (Darshan, 2026-12-03, ref66)
   const tmOn = field("Show on", "tumbleMeter.showOn", "select", { options: ["both", "base", "freegame"], rebuild: true }); tmOn.querySelectorAll("option").forEach(o => o.textContent = { both: "Base game and free games", base: "Base game only", freegame: "Free games only" }[o.value]);
@@ -1891,9 +1908,13 @@ function normalise(c) {
   { const T = c.tumbleMeter = c.tumbleMeter && typeof c.tumbleMeter === "object" ? c.tumbleMeter : clone(DEFAULT_CONFIG.tumbleMeter);
     T.enabled = !!T.enabled; T.showOn = pick(T.showOn, ["both", "base", "freegame"]); if (typeof T.label !== "string" || !T.label.trim()) T.label = "TUMBLE WIN";
     T.tumbles = Math.round(clamp(T.tumbles, 0, 999, 3)); T.multiplier = T.multiplier == null ? "" : String(T.multiplier); T.winX = clamp(T.winX, 0, 1e7, 2.05); }
-  { const m = c.multiplierHolders = c.multiplierHolders && typeof c.multiplierHolders === "object" ? c.multiplierHolders : clone(DEFAULT_CONFIG.multiplierHolders); m.enabled = !!m.enabled; m.look = pick(m.look, STYLE_OPTS.holders);
-    if (Array.isArray(m.values) && m.values.length > 8) notes.push(`Only the first 8 multiplier holders are used; ${m.values.length - 8} more in the config were left out.`);
-    m.count = Math.round(clamp(m.count, 2, 8, 4)); m.values = holderValues(m); }
+  { const fix = (m, where) => { m.enabled = !!m.enabled; m.look = pick(m.look, STYLE_OPTS.holders);
+      if (Array.isArray(m.values) && m.values.length > 8) notes.push(`Only the first 8 multiplier holders${where} are used; ${m.values.length - 8} more in the config were left out.`);
+      m.count = Math.round(clamp(m.count, 2, 8, 4)); m.values = holderValues(m); return m; };
+    const m = c.multiplierHolders = c.multiplierHolders && typeof c.multiplierHolders === "object" ? c.multiplierHolders : clone(DEFAULT_CONFIG.multiplierHolders);
+    // each free game has its own set (architecture 33); older configs had one set for every screen, so a free game without one copies the base game's
+    (c.freeGames || []).forEach(f => { f.holders = fix(f.holders && typeof f.holders === "object" ? f.holders : { enabled: m.enabled, look: m.look, count: m.count, values: (m.values || []).slice() }, " in " + f.name); });
+    fix(m, " in the base game"); }
   c.gameType = pick(c.gameType, GAME_TYPES);
   c.multihold.activeGrids = Math.round(clamp(c.multihold.activeGrids, 1, 4, 1));
   c.splitGrid.respins = Math.round(clamp(c.splitGrid.respins, 0, 99, 3));
@@ -1977,7 +1998,7 @@ const gotoFromField = ev => {
     const list = screens(), cur = list.find(s => s.id === currentScreen);
     if (cur && re.test(cur.file)) return;
     const fg = cfg.freeGames[formPick.fg], t = list.find(s => re.test(s.file) && (!fg || !/^freegame/.test(s.file) || s.file.endsWith("_" + slug(fg.name)))) || list.find(s => re.test(s.file));
-    if (t) { currentScreen = t.id; selectOnly(null); refresh(); const b = $("#tabs").querySelector(`.thumb[data-id="${t.id}"]`); if (b) { b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash"); try { b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) {} } }
+    if (t) { currentScreen = t.id; selectOnly(null); refresh(); const b = $("#tabs").querySelector(`.thumb[data-id="${t.id}"]`); if (b) { b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash"); reveal($("#tabs"), b, "x"); } }
   }, 0);
 };
 ["input", "change"].forEach(t => $("#form").addEventListener(t, gotoFromField));
@@ -1986,8 +2007,10 @@ function screensFor(section) {
   const list = screens(), has = (f, name) => f.endsWith("_" + slug(name)), by = re => list.filter(s => re.test(s.file));
   const fg = cfg.freeGames[formPick.fg], bg = cfg.betGroups[formPick.bg], tier = cfg.bigWins[formPick.tier];
   switch (section) {
-    case "Grid": case "Symbols": case "Logo and mascot": case "Optional elements": case "Bottom ribbon": case "Multiplier holders (throwers, cannons, boxes)": return by(/^base$/);
-    case "Tumble meter": return cfg.tumbleMeter.showOn === "freegame" ? by(/^freegame_/).slice(0, 1) : by(/^base$/);
+    // sections that change most screens: every screen that shows the game, so opening them never moves you off your screen (Darshan, 2026-12-09)
+    case "Grid": case "Symbols": case "Logo and mascot": case "Optional elements": case "Bottom ribbon": return list.filter(s => !s.base.fullscreen);
+    case "Multiplier holders (throwers, cannons, boxes)": { const on = list.filter(s => !s.base.fullscreen && holdersFor(s.base).enabled); return on.length ? on : by(/^base$/); }
+    case "Tumble meter": { const T = cfg.tumbleMeter.showOn, on = list.filter(s => !s.base.fullscreen && (T === "both" || (T === "freegame") === (s.base.mode === "freegame"))); return on.length ? on : by(/^base$/); }
     case "Free games and buy feature": {
       const own = fg ? list.filter(s => /^(confirm-buy|feature-card|freegame-intro|freegame|retrigger|freegame-outro)_/.test(s.file) && has(s.file, fg.name)) : [];
       return [...own, ...by(/^(buy-feature-popup|rebuy)$/)];
@@ -2006,8 +2029,7 @@ function showScreensFor(section) {
   if (!rel.length) return;
   if (!rel.some(s => s.id === currentScreen)) { currentScreen = rel[0].id; selectOnly(null); refresh(); }
   rel.forEach(s => { const b = tabs.querySelector(`.thumb[data-id="${s.id}"]`); if (b) { b.classList.add("rel"); void b.offsetWidth; b.classList.add("flash"); } });
-  const act = tabs.querySelector(`.thumb[data-id="${currentScreen}"]`);
-  if (act) try { act.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) { act.scrollIntoView(); }
+  reveal(tabs, tabs.querySelector(`.thumb[data-id="${currentScreen}"]`), "x");
 }
 function openEditorFor(s) {
   document.querySelectorAll("#tabs .thumb.rel").forEach(b => b.classList.remove("rel", "flash"));
@@ -2017,14 +2039,87 @@ function openEditorFor(s) {
   const d = [...document.querySelectorAll("#form details.sec")].find(d => d.querySelector("summary").textContent === t.section);
   if (!d) return;
   d.open = true; d.classList.remove("flash"); void d.offsetWidth; d.classList.add("flash");
-  try { d.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) { d.scrollIntoView(); }
+  reveal($("#form"), d.querySelector("summary"), "y");
+}
+/* ---------- two-way highlight (Darshan, 2026-12-09, architecture 33) ---------- */
+/* Scroll a box (strip or side panel) just enough to show el; never the page, never back to the start. */
+function reveal(box, el, axis) {
+  if (!box || !el) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (axis === "x") { if (r.left < b.left) box.scrollLeft -= b.left - r.left + 8; else if (r.right > b.right) box.scrollLeft += Math.min(r.right - b.right + 8, r.left - b.left - 8); }
+  else { if (r.top < b.top) box.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) box.scrollTop += Math.min(r.bottom - b.bottom + 8, r.top - b.top - 8); }
+}
+// config path -> element ids, for paths no element names in its own fields
+const PATH_ELS = [[/^(grid|symbols)\b/, "grid"], [/^(gameName|logo)\b/, "logo"], [/^mascot\b/, "mascot"], [/^(multiplierHolders|freeGames\.\d+\.holders)\b/, "holders"],
+  [/^tumbleMeter\b/, "tumbleMeter"], [/^(credit|baseBet|ribbon)\b/, "ribbon"], [/^jackpots\b/, "jackpot"], [/^bannerSlots\b/, "bannerSlots"], [/^featureBackdrop\b/, "backdrop"],
+  [/^multiplierTube\b/, "tube"], [/^winSummary\b/, "winSummary"], [/^betGroups\.(\d+)\.name$/, m => "left.bet." + m[1]], [/^featureChoice\b/, "modal"]];
+// config path -> side panel section, for an element clicked on the preview
+const PATH_SECTION = [[/^symbols\b/, "Symbols"], [/^grid\b/, "Grid"], [/^(gameName|logo|mascot)\b/, "Logo and mascot"], [/^(multiplierHolders|freeGames\.\d+\.holders)\b/, "Multiplier holders (throwers, cannons, boxes)"],
+  [/^(freeGames|popupTitles\.(buyFeature|confirmBuy))\b/, "Free games and buy feature"], [/^featureChoice\b/, "Choose your feature"], [/^tumbleMeter\b/, "Tumble meter"], [/^betGroups\b/, "Bet groups"],
+  [/^(jackpots|bannerSlots|featureBackdrop|multiplierTube|winSummary)\b/, "Optional elements"], [/^bigWins\b/, "Big wins"], [/^(credit|baseBet|ribbon)\b/, "Bottom ribbon"], [/^(styles|startScreens|featureActive|popupTitles)\b/, "Screen styles"]];
+const ID_SECTION = [[/^(jackpot|bannerSlots|backdrop|tube|winSummary)$/, "Optional elements"], [/^left\.bet\./, "Bet groups"], [/^left\.(buy|rebuy|meter|fgPanel)/, "Free games and buy feature"], [/^lobbyClose$/, "Bottom ribbon"]];
+const SECTION_ELS = { "Grid": "grid", "Symbols": "grid", "Logo and mascot": "logo", "Multiplier holders (throwers, cannons, boxes)": "holders", "Tumble meter": "tumbleMeter", "Bottom ribbon": "ribbon" };
+const pathHit = (a, b) => a === b || a.startsWith(b + ".") || b.startsWith(a + ".");
+const idHit = (id, want) => id === want || id.startsWith(want + ".");
+/* Elements in a list that a side panel field (path) or section edits: their own fields first, then the tables above. */
+function elsFor(list, path, section) {
+  let hit = path ? list.filter(e => (e.fields || []).some(f => pathHit(f.path, path))) : [];
+  if (!hit.length && path) for (const [re, id] of PATH_ELS) { const m = path.match(re); if (m) { const want = typeof id === "function" ? id(m) : id; hit = list.filter(e => idHit(e.id, want)); break; } }
+  if (!hit.length && section && SECTION_ELS[section]) hit = list.filter(e => idHit(e.id, SECTION_ELS[section]));
+  return hit.filter(e => !e.parent || !hit.some(p => p.id === e.parent));   // a part follows its parent
+}
+/* Every screen showing something the path / section edits: [{ s, ids }] */
+function locate(path, section) {
+  const out = [];
+  for (const s of screens()) { const sc = sceneOf(s), ids = elsFor([...sc.base, ...sc.overlay], path, section).map(e => e.id); if (ids.length) out.push({ s, ids }); }
+  return out;
+}
+function markThumbs(hits) {
+  const tabs = $("#tabs"); tabs.querySelectorAll(".thumb.hl").forEach(b => b.classList.remove("hl"));
+  hits.forEach(h => { const b = tabs.querySelector(`.thumb[data-id="${h.s.id}"]`); if (b) b.classList.add("hl"); });
+}
+/* Side panel -> preview: a field gets focus; select its element here, or on the first screen that shows it. */
+function previewFor(path, section) {
+  const hits = locate(path, section); markThumbs(hits);
+  if (!hits.length) return;
+  const h = hits.find(h => h.s.id === currentScreen) || hits[0];
+  if (h.s.id !== currentScreen) { currentScreen = h.s.id; refresh(); }
+  selectedId = h.ids[0]; extraSel = h.ids.slice(1); renderStage();
+}
+$("#form").addEventListener("focusin", ev => {
+  const w = ev.target.closest && ev.target.closest("[data-path]"), d = ev.target.closest && ev.target.closest("details.sec"); if (!w || !d) return;
+  previewFor(w.dataset.path, d.querySelector("summary").textContent);
+});
+/* Preview -> side panel: open the section of a clicked element and flash its field; mark the thumbnails that show it. */
+function panelFor(e) {
+  if (!e) return;
+  const paths = (e.fields || []).map(f => f.path), first = paths[0] || "";
+  let section = null;
+  for (const [re, name] of PATH_SECTION) if (re.test(first)) { section = name; break; }
+  if (!section) for (const [sec, id] of Object.entries(SECTION_ELS)) if (idHit(e.id, id)) { section = sec; break; }
+  if (!section) for (const [re, sec] of ID_SECTION) if (re.test(e.id)) { section = sec; break; }
+  if (!section) { const s = screens().find(s => s.id === currentScreen), t = s && editorFor(s); if (t) { section = t.section; if (t.pick) Object.assign(formPick, t.pick); } }
+  if (!section) return;
+  let m;
+  if ((m = first.match(/^freeGames\.(\d+)/))) formPick.fg = +m[1];
+  if ((m = first.match(/^betGroups\.(\d+)(?:\.options\.(\d+))?/))) { formPick.bg = +m[1]; if (m[2] != null) formPick.opt = +m[2]; }
+  if ((m = first.match(/^bigWins\.(\d+)/))) formPick.tier = +m[1];
+  if ((m = first.match(/^featureChoice\.choices\.(\d+)/))) formPick.choice = +m[1];
+  openSection = section; buildForm();
+  const d = [...document.querySelectorAll("#form details.sec")].find(d => d.querySelector("summary").textContent === section); if (!d) return;
+  d.open = true;
+  const w = [...d.querySelectorAll("[data-path]")].find(w => paths.some(p => pathHit(w.dataset.path, p))) || d.querySelector("summary");
+  w.classList.remove("hl"); void w.offsetWidth; w.classList.add("hl"); setTimeout(() => w.classList.remove("hl"), 1700);
+  reveal($("#form"), w, "y");
+  markThumbs(screens().filter(s => { const sc = sceneOf(s); return [...sc.base, ...sc.overlay].some(x => x.id === e.id); }).map(s => ({ s, ids: [e.id] })));
+  renderStage();
 }
 function refresh() {
   const list = screens();
   if (!list.find(s => s.id === currentScreen)) currentScreen = list[0].id;
   const tabs = $("#tabs"), want = list.map(s => s.id).join("|");
   if (tabs.dataset.ids !== want) {   // rebuild the strip only when the screen list changes
-    tabs.dataset.ids = want; tabs.innerHTML = "";
+    const keep = tabs.scrollLeft; tabs.dataset.ids = want; tabs.innerHTML = "";
     list.forEach(s => {
       const b = document.createElement("button"); b.type = "button"; b.className = "thumb"; b.dataset.id = s.id; b.title = s.label;
       // icon + bold screen type + feature name; a shrunken image was unreadable at this size (Darshan, 2026-12-01)
@@ -2035,10 +2130,11 @@ function refresh() {
       b.append(ic, ty, nm); b.onclick = () => { currentScreen = s.id; selectOnly(null); refresh(); openEditorFor(s); };
       tabs.appendChild(b);
     });
+    tabs.scrollLeft = keep;   // a rebuilt strip stays where it was instead of jumping to the first thumbnail
   }
   tabs.querySelectorAll(".thumb").forEach(b => b.classList.toggle("active", b.dataset.id === currentScreen));
   const cur = list.find(s => s.id === currentScreen); $("#screenTitle").textContent = cur ? cur.label : "";
-  const act = tabs.querySelector(".thumb.active"); if (act && act.scrollIntoView) act.scrollIntoView({ block: "nearest", inline: "nearest" });
+  reveal(tabs, tabs.querySelector(".thumb.active"), "x");
   renderStage();
   // the full check over every screen is debounced so editing stays responsive
   clearTimeout(sweepTimer); sweepTimer = setTimeout(sweep, 150);
@@ -2481,6 +2577,7 @@ stage.addEventListener("pointerdown", ev => {
     if (!target.editable) { renderStage(); return; }
     if (selectedId) extraSel.push(target.id); else selectedId = target.id;
   } else if (!inSel) selectOnly(target.id);
+  if (!addKey(ev)) setTimeout(() => panelFor(target), 0);   // two-way highlight: open and flash its field in the side panel
   syncScope(target);
   if (target.editable) startDrag(ev, "move", p);
   renderStage();
@@ -2673,6 +2770,6 @@ function sceneBoxes(key) {
   const sc = sceneOf(s), map = e => ({ id: e.id, x: e.box.x, y: e.box.y, w: e.box.w, h: e.box.h, editable: e.editable, essential: e.essential, parent: e.parent, fields: (e.fields || []).map(f => ({ label: f.label, path: f.path })) });
   return { base: sc.base.map(map), overlay: sc.overlay.map(map) };
 }
-window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectOnly(id); renderStage(); }, selectMany: ids => { selectedId = ids[0] || null; extraSel = ids.slice(1); renderStage(); }, get selection() { return selection().map(e => e.id); }, rotation: id => { const e = findEl(id); return e ? e.rot || 0 : null; }, show: id => { currentScreen = id; selectOnly(null); refresh(); } }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, symbolSet, pickSymbols, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors], projects: { list: () => projects.list.map(p => ({ id: p.id, name: p.name })), get current() { return projects.current; }, open: openProject } };
+window.LayGenD = { sweep: () => { clearTimeout(sweepTimer); sweep(); }, editor: { get selected() { return selectedId; }, undoDepth: () => undoStack.length, redoDepth: () => redoStack.length, select: id => { selectOnly(id); renderStage(); }, selectMany: ids => { selectedId = ids[0] || null; extraSel = ids.slice(1); renderStage(); }, get selection() { return selection().map(e => e.id); }, rotation: id => { const e = findEl(id); return e ? e.rot || 0 : null; }, show: id => { currentScreen = id; selectOnly(null); refresh(); }, panelFor: id => panelFor(findEl(id)) }, screens, sceneBoxes, normalise, render, fileName, renderToBlob, loadConfig, get config() { return cfg; }, get W() { return W; }, get H() { return H; }, get SAFE_X() { return SAFE_X; }, get SAFE_Y() { return SAFE_Y; }, get SAFE_W() { return SAFE_W; }, get SAFE_H() { return SAFE_H; }, RIBBON, get portrait() { return PORTRAIT; }, computeLayout, leftItems, money, priceOf, buyables, symbolSet, pickSymbols, dim, drawBase, warnings: () => [...warnings], errors: () => [...errors], projects: { list: () => projects.list.map(p => ({ id: p.id, name: p.name })), get current() { return projects.current; }, open: openProject } };
 restoreAutosave(); buildForm(); refresh(); checkpoint();
 </script>

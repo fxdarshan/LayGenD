@@ -858,7 +858,7 @@ Darshan: "create a category to add symbols and name them". Answers: "1. random 2
 - Config: `symbols: { high: ["H1", ...], low: ["L1", ...], specials: [{ name, on }] }`, `winSummary.rows: [{ count, amount, symbol }]`. Old configs (`high`/`low` counts, `lowStyle`, `specials` as strings) are converted on load by `normaliseSymbols`.
 - Opening the section shows the base game.
 
-## 33. Holders per game mode, steady screen strip, two-way highlight (Darshan, 2026-12-09) — plan, waiting for OK
+## 33. Holders per game mode, steady screen strip, two-way highlight (Darshan, 2026-12-09) — built 2026-12-09
 
 Darshan: "if I add multiplier holders or cannons in the bottom of reel grid, I should be able to edit their count and enable/disable toggle in each game like basegame, free game, super freegame etc." / "whenever I click on any element in the side category, the top ribbon jumps to starting thumbnail." / "everything should stay on screen like when I click on any element on side, it should highlight the relevant element in the screen and highlight the thumbnail from top ribbon and vice verse."
 
@@ -901,7 +901,30 @@ Darshan: "if I add multiplier holders or cannons in the bottom of reel grid, I s
 
 Fields with no element on screen (Export, Config JSON, currency) do nothing on the preview.
 
-### Questions for Darshan
-1. Holder values: separate values per game mode (for example 2x to 16x in base, higher in Super Free Spins), or one value list shared, with only on/off and count per mode?
-2. Should the holder look (heads / cannons / boxes / plaques) also be per mode, or one look for the whole game?
-3. When a field is clicked whose element is not on the current screen, is switching to a screen that shows it OK, or should the screen always stay and only the thumbnails light up?
+### Answers and what was built
+Darshan: "1. editable 2. Set Per mode 3. you decide for the best."
+- Each game mode has its own switch, **look**, number and **values** (`multiplierHolders` for the base game, `freeGames[i].holders` for each free game). Older configs copy their single setting to every free game. Holder values clicked on a free game screen edit that free game's list.
+- Intro, buy and bet popups show the holders of the game behind them (the base game for intros, the free game for retrigger and outro).
+- Q3 decision: a field whose element is not on the current screen switches to the first screen that shows it; otherwise the screen stays.
+- Grid, Symbols, Logo, Optional elements and Bottom ribbon count every non-fullscreen screen as theirs; holders and tumble meter count the screens they appear on. A rebuilt strip keeps its scroll position; the strip and side panel scroll only enough to show what they need, the page never scrolls by itself.
+- Focusing a side panel field selects its element(s) on the preview and gives every thumbnail showing it a blue outline. Clicking an element on the preview opens its section, flashes its field and outlines its thumbnails.
+
+## 34. PDF export (Darshan, 2026-12-09) — plan, waiting for OK
+
+Darshan: "also add PDF export options".
+
+**Proposal:** in **⤓ Download screens…**, next to PNG and JPG, a third format **PDF** that saves the ticked screens as one PDF file (no ZIP).
+- **One screen per page.** Page size matches the screen (2500 × 999 landscape, 999 × 2500 portrait) so nothing is cropped or scaled, or A4 / Letter with the screen fitted in (option below).
+- **Options in the dialog:**
+  - Page size: Same as screen (default) / A4 / Letter.
+  - Cover page: game name, date, orientation and a numbered list of the screens (on by default).
+  - Screen name under each image, e.g. "05 Free game: Free Spins" (on by default).
+  - Both orientations in one PDF (landscape pages then portrait pages), if portrait edits exist.
+  - Image quality slider (smaller or sharper file); the safe-area overlay setting applies as for images.
+- File name: `game-name_mockups.pdf` (`_portrait` when only portrait).
+- Built in the page itself, no outside service, so it still works offline and nothing leaves the browser.
+
+**Questions for Darshan:**
+1. Page size: same as the screen, or A4 / Letter for printing?
+2. Cover page and screen names on each page: yes?
+3. One PDF with both landscape and portrait, or one PDF per orientation?

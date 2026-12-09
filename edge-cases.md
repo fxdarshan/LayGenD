@@ -316,6 +316,18 @@ Darshan, 2026-12-01: "all the texts should auto adjust when a user scales or adj
 | Win summary row names a removed symbol | Falls back to the high/low symbol in its position | edge-check |
 | Very long name in the tiny summary icon | Shrinks without a warning | code |
 
+## 27. Holders per mode and two-way highlight (architecture 33)
+
+| Case | Handling | Check |
+|---|---|---|
+| Old config with one holder setting | Copied to every free game | edge-check |
+| Free game added later | Starts with a copy of the base game holders | code |
+| Mode with holders off | No holders, taller grid on its screens | edge-check |
+| Field whose element is not on this screen | Switches to the first screen that shows it | edge-check |
+| Field with no element (Export, JSON) | Nothing happens on the preview | code |
+| Strip rebuilt after a rename | Keeps its scroll position | code |
+| Element clicked with Ctrl / Shift | Selection only; side panel does not change | code |
+
 ## 14. Browsers and devices
 
 | # | Scenario | What happens | Status |
