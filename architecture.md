@@ -857,3 +857,51 @@ Darshan: "create a category to add symbols and name them". Answers: "1. random 2
 - **Win summary** (answer 2): each row is count, amount and a symbol picked from the list, edited as rows in Optional elements (up to 3). A row whose symbol was removed falls back to the high/low symbol in its position. Renaming a symbol updates the rows that use it. The tiny summary icon may shrink long names without a warning.
 - Config: `symbols: { high: ["H1", ...], low: ["L1", ...], specials: [{ name, on }] }`, `winSummary.rows: [{ count, amount, symbol }]`. Old configs (`high`/`low` counts, `lowStyle`, `specials` as strings) are converted on load by `normaliseSymbols`.
 - Opening the section shows the base game.
+
+## 33. Holders per game mode, steady screen strip, two-way highlight (Darshan, 2026-12-09) — plan, waiting for OK
+
+Darshan: "if I add multiplier holders or cannons in the bottom of reel grid, I should be able to edit their count and enable/disable toggle in each game like basegame, free game, super freegame etc." / "whenever I click on any element in the side category, the top ribbon jumps to starting thumbnail." / "everything should stay on screen like when I click on any element on side, it should highlight the relevant element in the screen and highlight the thumbnail from top ribbon and vice verse."
+
+### 33.1 Multiplier holders per game mode
+**Today:** one switch "Show on all screens", one count and one value list for every screen.
+
+**Proposal:** the Multiplier holders section gets a small table, one row per game mode:
+
+| Game mode | On | Count (2-8) | Values |
+|---|---|---|---|
+| Base game | ☑ | 4 | 2x, 4x, 8x, 16x |
+| Free Spins | ☑ | 5 | 2x, 4x, 8x, 16x, 32x |
+| Super Free Spins | ☐ | – | – |
+
+- Rows follow the free games list: adding or removing a free game adds or removes its row.
+- **Holder look** (heads / cannons / boxes / plaques) stays one setting for the whole game.
+- The free game rows cover every screen of that free game (intro background, free game, retrigger, outro). Buy and bet popups show whatever the base game shows.
+- A mode with holders off gets the taller grid, as today.
+- Old projects: the old switch, count and values are copied to every mode.
+
+### 33.2 The screen strip stops jumping
+**Cause:** opening a side section (Grid, Symbols, Logo, Holders, Bottom ribbon ...) treats only the base game as "its" screen, so it switches to the base game and scrolls the strip back to the first thumbnail.
+
+**Fix:**
+- Opening or clicking in a section never changes the screen you are on if that screen shows anything the section edits. Grid, Symbols, Logo and Bottom ribbon apply to almost every screen, so you stay put.
+- The strip only scrolls when the thumbnail it needs to show is out of view, and then only just enough to bring it in. It never resets to the start.
+- The side panel and page do not scroll by themselves either, except to reveal a field that is hidden.
+
+### 33.3 Two-way highlight
+**Side panel to screen:** clicking (focusing) a field in the side panel
+- selects the matching element on the preview (blue frame, same as clicking it there), and
+- marks every thumbnail that shows that element with a highlight, without moving the strip.
+- If the current screen does not show that element, the preview switches to the nearest screen that does (strip scrolls just enough).
+
+**Screen to side panel:** clicking an element on the preview
+- opens its section in the side panel and highlights the matching field (brief flash plus outline), scrolling only the side panel, and
+- marks the thumbnails that show it.
+
+**Thumbnail to side panel** works as today (opens the section), but no longer resets anything else.
+
+Fields with no element on screen (Export, Config JSON, currency) do nothing on the preview.
+
+### Questions for Darshan
+1. Holder values: separate values per game mode (for example 2x to 16x in base, higher in Super Free Spins), or one value list shared, with only on/off and count per mode?
+2. Should the holder look (heads / cannons / boxes / plaques) also be per mode, or one look for the whole game?
+3. When a field is clicked whose element is not on the current screen, is switching to a screen that shows it OK, or should the screen always stay and only the thumbnails light up?
