@@ -1,0 +1,2 @@
+{ "grid": {"type":"5x3"}, "logo": {"position":"top-left"}, "jackpots": {"enabled":true}, "featureBackdrop": {"enabled":true}, "mascot": {"enabled":false},
+  "freeGames": [{"name":"Respins","spins":3,"priceMultiplier":150,"buyable":true},{"name":"Super Bonus","spins":3,"priceMultiplier":250,"buyable":true}], "rebuyFeature":"Respins" }

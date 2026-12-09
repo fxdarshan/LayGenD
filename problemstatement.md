@@ -118,12 +118,14 @@ Let `N` be the number of buyable free game features configured.
 |---|---|
 | 0 | No buy button |
 | 1 | One button: "Buy {feature name}" with its price, for example "BUY FREE SPINS $200.00" |
-| 2 | **Two separate buttons, each with its own price, stacked vertically (one above the other, never side by side).** For example "BUY FREE SPINS $200.00" above "BUY SUPER FREE SPINS $500.00" (or "BUY FREE SPINS 2"). Clicking one goes straight to the Confirm Buy popup for that feature. |
-| 3 or more | **One single button** "BUY FEATURE / N OPTIONS". It opens the Buy Feature popup listing all options. |
+| 2 | Two priced buttons, free game first then super free game, for example "BUY FREE SPINS $200.00" and "BUY SUPER FREE SPINS $500.00" (Sweet Wonder). Each has a side Confirm Buy plate. |
+| 3 or more | **One single button** "BUY FEATURE / N OPTIONS". It opens the Buy Feature popup listing all options, and each option has its own Confirm Buy popup. |
 
 Prices are calculated as `price multiplier x base bet` (for example 100x at $2.00 bet = $200.00) and shown with the currency format from the inputs.
 
-Note: `ref03_5x4_buy_feature_popup.png` shows a 2 option game using a single "Buy Features 2 options" button and popup. That is the reference game's own behaviour. **For LayGenD the rule above wins**: 2 features always means two stacked priced buttons.
+Update 2026-12-01 (Darshan, decision card "Always popup for 2"): 2 features now also use the single button and popup, as in `ref03_5x4_buy_feature_popup.png`. This replaces the earlier rule of two stacked priced buttons for N = 2.
+
+Update 2026-12-02 (Darshan, Sweet Wonder reference): back to two priced buttons for N = 2. Side panel order: buy free game, buy super free game, special / ante bets. The buttons merge into one BUY FEATURE / N OPTIONS button only with 3 or more, and the panel follows any edit of the free game list. This replaces the 2026-12-01 update.
 
 ### 6.2 Re-buy
 
@@ -191,7 +193,7 @@ The user fills a form; the form reads and writes this JSON. All fields except `g
   "credit": 100000.00,
   "baseBet": 2.00,
   "grid": { "type": "5x3 | 5x4 | 6x5 | 7col-variable | custom", "cols": 6, "rows": 5, "rowsPerReel": [3, 5, 7, 6, 4, 5, 2] },
-  "symbols": { "high": 4, "low": 6, "lowStyle": "abstract | cardRanks", "specials": ["WILD", "SCATTER", "BONUS"] },
+  "symbols": { "high": ["H1", "H2", "H3", "H4"], "low": ["L1", "L2", "L3", "L4", "L5", "L6"], "specials": [{ "name": "WILD", "on": true }, { "name": "SCATTER", "on": true }, { "name": "BONUS", "on": true }] },
   "logo": { "position": "top-center | top-left | top-right | right-side", "bannerAboveGrid": false },
   "mascot": { "enabled": true },
   "freeGames": [
@@ -275,3 +277,7 @@ Stored in `references/`. These are screenshots of third-party commercial games, 
 6. Later versions: should users be able to upload real art (logo, mascot, symbols, background) to replace placeholders?
 7. Portrait / mobile layout: needed at some point, or desktop landscape only?
 8. Repo visibility: `fxdarshan/LayGenD` is public and `references/` contains third-party game screenshots. Keep them there, or make the repo private / move the references out?
+
+## Update 2026-12-02: portrait
+
+Darshan: "Portrait will be 999x2500 and 999x1777 will be safe area." Portrait is built from the same inputs and produces the same screens (architecture 21). References: `references/portrait`.

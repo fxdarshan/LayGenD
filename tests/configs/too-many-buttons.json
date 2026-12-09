@@ -1,0 +1,3 @@
+{ "freeGames": [
+  {"name":"A","spins":10,"priceMultiplier":100,"buyable":true},{"name":"B","spins":10,"priceMultiplier":200,"buyable":true},{"name":"C","spins":10,"priceMultiplier":300,"buyable":true}],
+  "betGroups": [{"name":"Special Bets","options":[{"name":"x","betMultiplier":1.5}]},{"name":"Super Bets","options":[{"name":"y","betMultiplier":5}]},{"name":"Ante Bets","options":[{"name":"z","betMultiplier":1.25}]}] }

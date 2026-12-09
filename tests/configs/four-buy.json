@@ -1,0 +1,6 @@
+{ "grid": {"type":"5x4"}, "logo": {"position":"top-left"}, "freeGames": [
+  {"name":"Free Spins","spins":10,"priceMultiplier":100,"description":"Standard free spins","buyable":true},
+  {"name":"Super Free Spins","spins":10,"priceMultiplier":500,"description":"Multiplier 2x on all grid positions","buyable":true},
+  {"name":"Treble Free Spins","spins":10,"priceMultiplier":500,"description":"3x series multipliers","buyable":true},
+  {"name":"Super Treble Free Spins","spins":10,"priceMultiplier":2000,"description":"Multiplier 3x on all positions","buyable":true}],
+  "betGroups": [{"name":"Special Bets","options":[{"name":"Ante Bet 1","betMultiplier":1.5,"description":"2x chance"}]}] }
